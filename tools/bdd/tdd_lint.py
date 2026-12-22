@@ -58,7 +58,9 @@ SKIP_DIRS = {".git", "node_modules", "venv", ".venv", "__pycache__", "target",
 
 # --- declaration patterns ---------------------------------------------------
 
-PY_DEF = re.compile(r"^(\s*)def\s+(test_\w+|should_\w+)\s*\(")
+PY_DEF = re.compile(r"^(\s*)(?:async\s+)?def\s+(test_\w+|should_\w+)\s*\(")
+# A body written on the declaration line: `def test_x(): assert ...`
+PY_INLINE_BODY = re.compile(r"\)\s*(?:->[^:]+)?:\s*(\S.*)$")
 RB_DEF = re.compile(r"^(\s*)(?:def\s+(test_\w+)|it\s+['\"](.+?)['\"]\s+do)")
 JS_IT = re.compile(r"""^\s*(?:it|test|specify)(?:\.\w+)?\s*\(\s*(['"`])(.+?)\1""")
 GO_FUNC = re.compile(r"^func\s+(Test\w+)\s*\(")
@@ -147,6 +149,14 @@ def _brace_body(lines, start_idx) -> list:
     return body
 
 
+def _without_signature(body: list) -> list:
+    """Drop the declaration up to its opening brace: a method named `shouldX(` is not an assertion."""
+    if not body:
+        return body
+    head, brace, rest = body[0].partition("{")
+    return [rest if brace else ""] + body[1:]
+
+
 def _end_body(lines, start, indent) -> list:
     """Ruby do...end / def...end by indentation."""
     return _indented_body(lines, start, indent)
@@ -161,7 +171,9 @@ def extract_tests(path: str, lines: list) -> list:
             m = PY_DEF.match(line)
             if m:
                 indent = len(m.group(1))
-                body = _indented_body(lines, i + 1, indent)
+                inline = PY_INLINE_BODY.search(line)
+                first = [inline.group(1)] if inline and not inline.group(1).startswith("#") else []
+                body = first + _indented_body(lines, i + 1, indent)
                 tests.append(TestCase(normalise(m.group(2)), m.group(2), i + 1, body, "python"))
         return tests
 
@@ -194,20 +206,25 @@ def extract_tests(path: str, lines: list) -> list:
     if ext in (".java", ".kt", ".cs"):
         pending = False
         for i, line in enumerate(lines):
-            if ANNOTATION.match(line):
+            annotation = ANNOTATION.match(line)
+            if annotation:
                 pending = True
-                continue
+                # `@Test public void shouldX() {}`: the method shares the annotation's line.
+                rest = re.sub(r"^\s*\(.*?\)", "", line[annotation.end():]).lstrip(" ]")
+                if not JVM_METHOD.match(rest) and not BACKTICK_METHOD.match(rest):
+                    continue
+                line = rest
             if not pending or not line.strip():
                 continue
             bt = BACKTICK_METHOD.match(line)
             if bt:
-                body = _brace_body(lines, i)
+                body = _without_signature(_brace_body(lines, i))
                 tests.append(TestCase(normalise(bt.group(1)), bt.group(1), i + 1, body, "jvm"))
                 pending = False
                 continue
             m = JVM_METHOD.match(line)
             if m and m.group(1) not in ("if", "for", "while", "switch", "return", "new"):
-                body = _brace_body(lines, i)
+                body = _without_signature(_brace_body(lines, i))
                 tests.append(TestCase(normalise(m.group(1)), m.group(1), i + 1, body, "jvm"))
                 pending = False
         return tests
@@ -291,6 +308,8 @@ def check_file(path: str, max_lines: int, helper_re: Optional[re.Pattern] = None
 def collect_files(paths: Iterable[str]) -> list:
     found = []
     for p in paths:
+        if not os.path.exists(p):
+            raise FileNotFoundError(p)  # a path that was asked for and is not there is a hole in the gate
         if os.path.isfile(p):
             found.append(p)
             continue
@@ -355,7 +374,11 @@ def main(argv=None) -> int:
             print(f"{sev.ljust(5)}  {rule.ljust(width)}  {desc}   [{src}]")
         return 0
 
-    files = collect_files(args.paths or ["."])
+    try:
+        files = collect_files(args.paths or ["."])
+    except FileNotFoundError as exc:
+        print(f"tdd-lint: no such path: {exc}", file=sys.stderr)
+        return 2
     if not files:
         print("tdd-lint: no test files found", file=sys.stderr)
         return 2
@@ -377,7 +400,9 @@ def main(argv=None) -> int:
         try:
             findings.extend(check_file(path, args.max_lines, helper_re))
         except Exception as exc:
+            # A file that could not be checked must not be reported as clean.
             print(f"tdd-lint: could not read {path}: {exc}", file=sys.stderr)
+            return 2
 
     if only:
         findings = [f for f in findings if f.rule in only]

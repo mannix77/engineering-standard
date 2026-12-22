@@ -62,6 +62,26 @@ def matches(name: str, pattern: str) -> bool:
     return name == pattern or name.endswith("." + pattern)
 
 
+def imported_names(tree: ast.AST) -> dict:
+    """Local name -> the dotted name it was imported as."""
+    names = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    names[alias.asname] = alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    return names
+
+
+def fixed_conversion(name: str, call: ast.Call) -> bool:
+    """`time.gmtime(0)` and `time.strftime(fmt, t)` convert a time they are given: no clock, no time zone."""
+    given = len(call.args) + len(call.keywords)
+    return (matches(name, "time.gmtime") and given >= 1) or (matches(name, "time.strftime") and given >= 2)
+
+
 def is_test_file(name: str) -> bool:
     return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py")
 
@@ -77,9 +97,15 @@ def lint(path: str) -> list:
         if not ALLOW.search(lines[node.lineno - 1]):
             found.append((node.lineno, rule))
 
+    names = imported_names(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = dotted(node.func)
+            head, _, rest = name.partition(".")
+            if head in names:  # `import time as t` / `from time import sleep`: use the real name
+                name = names[head] + ("." + rest if rest else "")
+            if name and fixed_conversion(name, node):
+                continue
             for rule, patterns in CALLS.items():
                 if name and any(matches(name, pattern) for pattern in patterns):
                     report(node, rule)
@@ -99,6 +125,10 @@ def main(argv: list) -> int:
     roots = [a for a in argv if not a.startswith("-")] or ["tests"]
     files = []
     for root in roots:
+        if not os.path.exists(root):
+            # A path that was asked for and is not there is a hole in the gate, not zero findings.
+            print(f"test_rules: no such path: {root}", file=sys.stderr)
+            return 2
         if os.path.isfile(root):
             files.append(root)
         for folder, _, names in os.walk(root):
