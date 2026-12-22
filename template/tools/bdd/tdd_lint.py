@@ -149,6 +149,26 @@ def _brace_body(lines, start_idx) -> list:
     return body
 
 
+def _after_arguments(text: str) -> str:
+    """`text` with a leading parenthesised argument list removed, e.g. `(name = "f(x)") void m()` -> ` void m()`."""
+    stripped = text.lstrip()
+    if not stripped.startswith("("):
+        return text
+    depth, quote = 0, ""
+    for index, ch in enumerate(stripped):
+        if quote:
+            quote = "" if ch == quote and stripped[index - 1] != "\\" else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return stripped[index + 1:]
+    return ""  # the arguments continue on a later line
+
+
 def _without_signature(body: list) -> list:
     """Drop the declaration up to its opening brace: a method named `shouldX(` is not an assertion."""
     if not body:
@@ -210,7 +230,7 @@ def extract_tests(path: str, lines: list) -> list:
             if annotation:
                 pending = True
                 # `@Test public void shouldX() {}`: the method shares the annotation's line.
-                rest = re.sub(r"^\s*\(.*?\)", "", line[annotation.end():]).lstrip(" ]")
+                rest = _after_arguments(line[annotation.end():]).lstrip(" ]")
                 if not JVM_METHOD.match(rest) and not BACKTICK_METHOD.match(rest):
                     continue
                 line = rest

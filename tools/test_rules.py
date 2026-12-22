@@ -70,7 +70,7 @@ def imported_names(tree: ast.AST) -> dict:
             for alias in node.names:
                 if alias.asname:
                     names[alias.asname] = alias.name
-        elif isinstance(node, ast.ImportFrom) and node.module:
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:  # `from .time import x` is local
             for alias in node.names:
                 names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
     return names
@@ -78,8 +78,16 @@ def imported_names(tree: ast.AST) -> dict:
 
 def fixed_conversion(name: str, call: ast.Call) -> bool:
     """`time.gmtime(0)` and `time.strftime(fmt, t)` convert a time they are given: no clock, no time zone."""
-    given = len(call.args) + len(call.keywords)
-    return (matches(name, "time.gmtime") and given >= 1) or (matches(name, "time.strftime") and given >= 2)
+    if matches(name, "time.gmtime"):
+        position, keyword = 0, "secs"
+    elif matches(name, "time.strftime"):
+        position, keyword = 1, "t"
+    else:
+        return False
+    given = call.args[position] if len(call.args) > position else next(
+        (k.value for k in call.keywords if k.arg == keyword), None)
+    # No argument, or an explicit None, means "now".
+    return given is not None and not (isinstance(given, ast.Constant) and given.value is None)
 
 
 def is_test_file(name: str) -> bool:

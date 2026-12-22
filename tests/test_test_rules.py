@@ -106,3 +106,12 @@ def test_should_fail_when_a_path_it_was_given_does_not_exist(tmp_path):
     result = subprocess.run([sys.executable, str(LINTER), str(tmp_path / "no-such-folder")],
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 2
+
+
+def test_should_not_take_a_local_module_for_the_standard_one(tmp_path):
+    assert findings(tmp_path, "from .time import sleep\n\ndef test_x():\n    sleep(1)\n") == (0, [])
+
+
+@pytest.mark.parametrize("call", ["time.gmtime(None)", 'time.strftime("%Y", None)', "time.gmtime(secs=None)"])
+def test_should_flag_a_conversion_given_no_time_to_convert(tmp_path, call):
+    assert findings(tmp_path, f"def test_x():\n    stamp = {call}\n") == (1, [(2, "wall-clock")])

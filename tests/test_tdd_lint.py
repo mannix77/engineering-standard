@@ -46,11 +46,17 @@ def test_should_fail_when_a_path_it_was_given_does_not_exist(tmp_path):
 
 
 def test_should_fail_when_a_file_cannot_be_read(tmp_path):
-    target = sample(tmp_path, "test_sample.py", "def test_should_accept_zero():\n    assert 0 == 0\n")
-    target.chmod(0o000)
-    code = lint(target)[0]
-    target.chmod(0o644)
-    assert code == 2
+    folder = tmp_path / "tests"
+    folder.mkdir()
+    # A link to nothing: nobody can read it, root included.
+    (folder / "test_sample.py").symlink_to(folder / "gone.py")
+    assert lint(folder)[0] == 2
+
+
+def test_should_check_a_java_test_whose_annotation_arguments_contain_parentheses(tmp_path):
+    target = sample(tmp_path, "SampleTest.java",
+                    'class SampleTest {\n    @ParameterizedTest(name = "case :)") public void shouldRejectEmptyInput() {}\n}\n')
+    assert lint(target) == (1, ["no-assertion"])
 
 
 def test_should_not_take_a_java_test_named_should_for_an_assertion(tmp_path):
