@@ -58,8 +58,10 @@ EOF
   if [ -n "$BASE_URL" ]; then
     TRANSCRIPT_REF="${BASE_URL%/}/$SID.jsonl"
   else
-    ARCHIVE_DIR=$(git config --get ai.transcriptArchiveDir || echo "$HOME/claude-transcript-archive")
-    TRANSCRIPT_REF="$ARCHIVE_DIR/$SID.jsonl"
+    # No published address: name the transcript relative to the author's own archive folder
+    # (ai.transcriptArchiveDir, by default ~/claude-transcript-archive). A commit message is
+    # public wherever the repository is, so it never carries a path on the author's machine.
+    TRANSCRIPT_REF="local-archive/$SID.jsonl"
   fi
 
   git interpret-trailers --in-place \
