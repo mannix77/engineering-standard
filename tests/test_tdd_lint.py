@@ -53,10 +53,11 @@ def test_should_fail_when_a_file_cannot_be_read(tmp_path):
     assert lint(folder)[0] == 2
 
 
-def test_should_check_a_java_test_whose_annotation_arguments_contain_parentheses(tmp_path):
-    target = sample(tmp_path, "SampleTest.java",
-                    'class SampleTest {\n    @ParameterizedTest(name = "case :)") public void shouldRejectEmptyInput() {}\n}\n')
-    assert lint(target) == (1, ["no-assertion"])
+@pytest.mark.parametrize("arguments", ['name = "case :)"', 'name = /* ( */ "case"', 'name = "C:\\\\"',
+                                       'name = "say \\"hi)\\""'])
+def test_should_check_a_java_test_whatever_its_annotation_arguments_contain(tmp_path, arguments):
+    source = "class SampleTest {\n    @ParameterizedTest(%s) public void shouldRejectEmptyInput() {}\n}\n" % arguments
+    assert lint(sample(tmp_path, "SampleTest.java", source)) == (1, ["no-assertion"])
 
 
 def test_should_not_take_a_java_test_named_should_for_an_assertion(tmp_path):

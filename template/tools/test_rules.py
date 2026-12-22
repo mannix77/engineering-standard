@@ -77,7 +77,7 @@ def imported_names(tree: ast.AST) -> dict:
 
 
 def fixed_conversion(name: str, call: ast.Call) -> bool:
-    """`time.gmtime(0)` and `time.strftime(fmt, t)` convert a time they are given: no clock, no time zone."""
+    """`time.gmtime(0)` and `time.strftime(fmt, time.gmtime(0))` convert a time they are given: no clock."""
     if matches(name, "time.gmtime"):
         position, keyword = 0, "secs"
     elif matches(name, "time.strftime"):
@@ -86,8 +86,12 @@ def fixed_conversion(name: str, call: ast.Call) -> bool:
         return False
     given = call.args[position] if len(call.args) > position else next(
         (k.value for k in call.keywords if k.arg == keyword), None)
-    # No argument, or an explicit None, means "now".
-    return given is not None and not (isinstance(given, ast.Constant) and given.value is None)
+    # Exempt only a time that is plainly there: a number, or a value built in place (whose own
+    # calls are checked separately). A missing argument, None, an unpacking or a variable may all
+    # mean "now"; mark a real exception on its line instead.
+    if isinstance(given, ast.Constant):
+        return isinstance(given.value, (int, float)) and not isinstance(given.value, bool)
+    return isinstance(given, (ast.Call, ast.Tuple))
 
 
 def is_test_file(name: str) -> bool:

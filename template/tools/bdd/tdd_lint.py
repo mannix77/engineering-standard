@@ -151,13 +151,18 @@ def _brace_body(lines, start_idx) -> list:
 
 def _after_arguments(text: str) -> str:
     """`text` with a leading parenthesised argument list removed, e.g. `(name = "f(x)") void m()` -> ` void m()`."""
-    stripped = text.lstrip()
+    stripped = re.sub(r"/\*.*?\*/", " ", text).lstrip()  # a comment may hold a stray parenthesis
     if not stripped.startswith("("):
         return text
-    depth, quote = 0, ""
+    depth, quote, escaped = 0, "", False
     for index, ch in enumerate(stripped):
         if quote:
-            quote = "" if ch == quote and stripped[index - 1] != "\\" else quote
+            if escaped:
+                escaped = False  # the character after a backslash is taken literally, a backslash included
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
         elif ch in "\"'":
             quote = ch
         elif ch == "(":

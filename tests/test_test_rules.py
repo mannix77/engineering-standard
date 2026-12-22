@@ -112,6 +112,7 @@ def test_should_not_take_a_local_module_for_the_standard_one(tmp_path):
     assert findings(tmp_path, "from .time import sleep\n\ndef test_x():\n    sleep(1)\n") == (0, [])
 
 
-@pytest.mark.parametrize("call", ["time.gmtime(None)", 'time.strftime("%Y", None)', "time.gmtime(secs=None)"])
+@pytest.mark.parametrize("call", ["time.gmtime(None)", 'time.strftime("%Y", None)', "time.gmtime(secs=None)",
+                                  "time.gmtime(*())", 'time.strftime("%Y", *())', "time.gmtime(stamp)"])
 def test_should_flag_a_conversion_given_no_time_to_convert(tmp_path, call):
     assert findings(tmp_path, f"def test_x():\n    stamp = {call}\n") == (1, [(2, "wall-clock")])

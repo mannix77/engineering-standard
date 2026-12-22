@@ -18,8 +18,8 @@
     "tools/bdd/bdd_lint.py": "accaebd2c1c5f3939fdeb7923485d79457915f8f86a9ed12b5c839f334ec3477",
     "tools/bdd/check_specs.py": "c6db883d906ef1f332ae300f57f2646caeac9f7f9e3aa41036fc01cf40e9a154",
     "tools/bdd/example_map.py": "76a4f6b798a984d7492fa47b4e18781b04751133551380f87978f209a7d3a289",
-    "tools/bdd/tdd_lint.py": "4f90051257308b68e5eddf03d0bf114ec23fe35f68b593edfa47721cd0850090",
-    "tools/test_rules.py": "b75bb22366967433061536b24035cb43d30d9806c0d25e5764de4143c57caf5a",
+    "tools/bdd/tdd_lint.py": "0ea8989d542fae5a7eb8727540b6be4b4d59e7a7cb36d9ce835aeebfe1d68b30",
+    "tools/test_rules.py": "fd5aa9dde825f1bc402c4a422f1b8fc17c25d6101b4ddc3afe451b1a02081881",
     "docs/ENGINEERING_STANDARD.md": "88e184888c5949c51fff8f0e05d8d5074869c844d99fe322c2b88c2a8b187ccb"
   }
 }
