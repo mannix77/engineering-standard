@@ -1,0 +1,29 @@
+{
+  "comment": "Spec-quality ratchet. error/warn counts are GATED and may only go down; info counts are recorded for visibility but not gated. After cleanup, run: python3 tools/bdd/check_specs.py --update-baseline",
+  "targets": {
+    "features": {
+      "linter": "bdd_lint.py",
+      "paths": [
+        "tests/features"
+      ],
+      "ignore": [],
+      "allowed": {
+        "error": 0,
+        "warn": 0,
+        "info": 0
+      }
+    },
+    "tests": {
+      "linter": "tdd_lint.py",
+      "paths": [
+        "tests"
+      ],
+      "ignore": [],
+      "allowed": {
+        "error": 0,
+        "warn": 0,
+        "info": 0
+      }
+    }
+  }
+}

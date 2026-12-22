@@ -1,0 +1,14 @@
+#!/bin/sh
+# Engineering standard gates, run when a commit touches specifications or tests.
+#   1. Spec ratchet: lint findings in feature files and tests may not rise above
+#      tools/bdd/baseline.json.
+#   2. Test rules: no wall clock, sleeping, network or inherited test classes
+#      (tools/test_rules.py; exceptions are marked on the line with a reason).
+# Bypass in an emergency with: git commit --no-verify
+if git diff --cached --name-only --diff-filter=ACM | grep -qE '(\.feature$|(^|/)tests?/.*\.(py|js|jsx|ts|tsx|mjs|cjs|java|kt|cs|go|rb|swift)$)'; then
+    python3 tools/bdd/check_specs.py || exit 1
+    if [ -d tests ]; then
+        python3 tools/test_rules.py tests || exit 1
+    fi
+fi
+exit 0

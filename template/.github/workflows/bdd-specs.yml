@@ -1,0 +1,36 @@
+name: Spec and test rules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  spec-ratchet:
+    runs-on: ubuntu-latest
+    steps:
+      # persist-credentials: false - this job runs Python from the checked-out
+      # branch, which on a pull_request is contributor-controlled; nothing here
+      # needs git authentication.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Gate: finding counts may not rise above tools/bdd/baseline.json.
+      # New and changed feature files and tests must lint clean; existing debt is
+      # tolerated and only ever ratchets DOWN (check_specs.py --update-baseline).
+      - name: Spec ratchet
+        run: python3 tools/bdd/check_specs.py
+
+      # Gate with no baseline: every exception is marked on its line with a reason.
+      - name: Test rules
+        run: |
+          if [ -d tests ]; then python3 tools/test_rules.py tests; else echo "no tests directory yet"; fi

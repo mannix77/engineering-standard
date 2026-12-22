@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""adopt - install or update the engineering standard in a repository.
+
+    bin/adopt <repository>            install, or update to this version
+    bin/adopt <repository> --check    report drift from this version; exit 1 if there is any
+
+Managed files (everything under template/, plus docs/ENGINEERING_STANDARD.md) are overwritten:
+the standard owns them. Project-owned files are created once and then left alone, or merged:
+
+    tools/bdd/baseline.json   seeded from the repository's current lint findings, never rewritten
+    CLAUDE.md                 the standard's block is added or replaced; the rest is the project's
+    .claude/settings.json     the attribution hooks are added; other settings are kept
+
+No third-party dependencies.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE = ROOT / "template"
+VERSION = (ROOT / "VERSION").read_text().strip()
+RECORD = ".engineering-standard.json"
+BEGIN = "<!-- engineering-standard:begin"
+END = "<!-- engineering-standard:end -->"
+BLOCK = re.compile(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", re.S)
+
+
+def managed() -> dict:
+    """Destination path -> source file, for every file the standard owns."""
+    files = {str(p.relative_to(TEMPLATE)): p for p in sorted(TEMPLATE.rglob("*"))
+             if p.is_file() and "__pycache__" not in p.parts}
+    files["docs/ENGINEERING_STANDARD.md"] = ROOT / "STANDARD.md"
+    return files
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def install_managed(repo: Path) -> dict:
+    hashes = {}
+    for name, source in managed().items():
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        shutil.copymode(source, target)
+        hashes[name] = digest(target)
+    return hashes
+
+
+def merge_claude_md(repo: Path) -> None:
+    block = f"{BEGIN} v{VERSION} -->\n{(ROOT / 'seed' / 'CLAUDE-block.md').read_text().rstrip()}\n{END}\n"
+    path = repo / "CLAUDE.md"
+    text = path.read_text() if path.exists() else f"# {repo.resolve().name}\n"
+    if BLOCK.search(text):
+        text = BLOCK.sub(lambda _: block, text, count=1)
+    else:
+        text = text.rstrip("\n") + "\n\n" + block
+    path.write_text(text)
+
+
+def merge_settings(repo: Path) -> None:
+    wanted = json.loads((ROOT / "seed" / "claude-settings-hooks.json").read_text())["hooks"]
+    path = repo / ".claude" / "settings.json"
+    settings = json.loads(path.read_text()) if path.exists() else {}
+    hooks = settings.setdefault("hooks", {})
+    for event, groups in wanted.items():
+        present = {h.get("command") for g in hooks.get(event, []) for h in g.get("hooks", [])}
+        for group in groups:
+            if not all(h["command"] in present for h in group["hooks"]):
+                hooks.setdefault(event, []).append(group)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2) + "\n")
+
+
+def seed_baseline(repo: Path) -> None:
+    """Record the repository's current findings so existing debt is tolerated and new debt is not."""
+    path = repo / "tools" / "bdd" / "baseline.json"
+    if path.exists():
+        return
+    ceiling = {"error": 10**9, "warn": 10**9, "info": 10**9}
+    path.write_text(json.dumps({
+        "comment": "Spec-quality ratchet. error/warn counts are GATED and may only go down; info counts "
+                   "are recorded for visibility but not gated. After cleanup, run: "
+                   "python3 tools/bdd/check_specs.py --update-baseline",
+        "targets": {
+            "features": {"linter": "bdd_lint.py", "paths": ["tests/features"], "ignore": [], "allowed": dict(ceiling)},
+            "tests": {"linter": "tdd_lint.py", "paths": ["tests"], "ignore": [], "allowed": dict(ceiling)},
+        },
+    }, indent=2) + "\n")
+    result = subprocess.run([sys.executable, "tools/bdd/check_specs.py", "--update-baseline"],
+                            cwd=repo, capture_output=True, text=True)
+    if result.returncode != 0:
+        path.unlink()
+        sys.exit(f"adopt: could not measure the current lint findings:\n{result.stdout}{result.stderr}")
+    baseline = json.loads(path.read_text())
+    for target in baseline["targets"].values():  # a target with nothing to lint yet starts at zero
+        target["allowed"] = {k: (0 if v == 10**9 else v) for k, v in target["allowed"].items()}
+    path.write_text(json.dumps(baseline, indent=2) + "\n")
+
+
+def adopt(repo: Path) -> int:
+    hashes = install_managed(repo)
+    seed_baseline(repo)
+    merge_claude_md(repo)
+    merge_settings(repo)
+    (repo / RECORD).write_text(json.dumps({"version": VERSION, "files": hashes}, indent=2) + "\n")
+    if (repo / ".git").exists():
+        subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=repo, check=True)
+    print(f"engineering standard v{VERSION} installed in {repo} ({len(hashes)} managed files)")
+    print("Next: review the changes, add the project's tests workflow if it has none, and commit on a branch.")
+    return 0
+
+
+def check(repo: Path) -> int:
+    record_path = repo / RECORD
+    if not record_path.exists():
+        print(f"{repo} has not adopted the engineering standard (no {RECORD})")
+        return 1
+    record = json.loads(record_path.read_text())
+    problems = []
+    for name, source in managed().items():
+        target = repo / name
+        if not target.exists():
+            problems.append(f"missing            {name}")
+        elif digest(target) != digest(source):
+            edited = digest(target) != record["files"].get(name)
+            problems.append(f"{'changed locally   ' if edited else 'standard is newer '} {name}")
+    for name in sorted(set(record["files"]) - set(managed())):
+        problems.append(f"no longer managed  {name}")
+    if problems:
+        print(f"{repo} differs from engineering standard v{VERSION} (adopted v{record['version']}):")
+        print("\n".join("  " + p for p in problems))
+        print("Run bin/adopt to bring it in line; move a wanted local change into the standard first.")
+        return 1
+    print(f"{repo} matches engineering standard v{VERSION}")
+    return 0
+
+
+def main(argv: list) -> int:
+    paths = [a for a in argv if not a.startswith("-")]
+    if len(paths) != 1 or set(argv) - set(paths) - {"--check"}:
+        print(__doc__)
+        return 2
+    repo = Path(paths[0])
+    if not repo.is_dir():
+        sys.exit(f"adopt: {repo} is not a directory")
+    return check(repo) if "--check" in argv else adopt(repo)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
