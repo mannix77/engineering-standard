@@ -104,3 +104,24 @@ as skipped, and a failing test is reported with its output.
 A project records any rule it does not intend to satisfy in its `CLAUDE.md`, with the reason, so
 nobody spends a day "fixing" it and the lint baseline is not mistaken for debt. Lint baselines may
 only go down; a baseline is never raised to make a failure go away.
+
+## 9. Versions
+
+`tools/version_check.py` checks, in the pre-commit hook and in continuous integration, that each
+version exists, is well formed and has not gone down. Everything else here needs a reader.
+
+1. **Every repository has a version.** It is the one line in `VERSION` at the root of the
+   repository, written `MAJOR.MINOR.PATCH`. Adopting the standard starts a repository at `0.1.0`.
+2. **Every component that is built, deployed or released on its own has its own version.** A
+   repository with more than one lists each component's directory in `COMPONENTS` at the root,
+   one per line, and each of those directories holds its own `VERSION`. The root `VERSION` is then
+   the version of the repository as a whole and rises whenever any component's does.
+3. **The version rises in the pull request that changes what the thing does**: the major number
+   for a change that breaks its users, the minor for new behaviour, the patch for a fix. A change
+   to documentation or tests alone needs no new version.
+4. **A version never goes down and is never used twice.** The check refuses a commit that lowers a
+   version, and a pull request whose version is lower than the target branch's.
+5. **`VERSION` is the source of truth.** A package manifest, image tag or build setting that also
+   carries the version reads it from `VERSION` or is kept equal to it.
+6. **A release is tagged with its version**: `v1.4.0` for the repository, and the component's
+   directory then the version, `api-v1.4.0`, for a component.

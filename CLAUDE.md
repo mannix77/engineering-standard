@@ -1,6 +1,6 @@
 # engineering-standard
 
-<!-- engineering-standard:begin v1.0.0 -->
+<!-- engineering-standard:begin v1.1.0 -->
 ## Engineering standard (required)
 
 This repository follows the engineering standard in
@@ -14,12 +14,15 @@ In short:
 - **Review the diff ourselves before pushing**: by hand, with `/code-review`, and with a
   fresh-context reviewer.
 - **Never raise a lint baseline** to make a failure go away.
+- **Raise the version with the behaviour** (section 9): `VERSION` at the root, and a `VERSION` in
+  each component directory listed in `COMPONENTS`. Major breaks users, minor adds, patch fixes.
 
 Gates, run by the pre-commit hook and in CI:
 
 ```bash
 python3 tools/bdd/check_specs.py        # spec ratchet (counts may only go down)
 python3 tools/test_rules.py tests       # no wall clock, sleeping, network, inherited test classes
+python3 tools/version_check.py          # the repository and every component has a version
 ```
 
 ### AI attribution

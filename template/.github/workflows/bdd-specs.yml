@@ -16,9 +16,12 @@ jobs:
       # persist-credentials: false - this job runs Python from the checked-out
       # branch, which on a pull_request is contributor-controlled; nothing here
       # needs git authentication.
+      # fetch-depth: 2 - on a pull request the checkout is the merge commit, and
+      # the version check compares against its first parent, the target branch.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - uses: actions/setup-python@v7
         with:
@@ -34,3 +37,13 @@ jobs:
       - name: Test rules
         run: |
           if [ -d tests ]; then python3 tools/test_rules.py tests; else echo "no tests directory yet"; fi
+
+      # Gate: the repository and every component in COMPONENTS has a well-formed
+      # VERSION; on a pull request, none may be lower than on the target branch.
+      - name: Versions
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            python3 tools/version_check.py --base HEAD^1
+          else
+            python3 tools/version_check.py
+          fi
