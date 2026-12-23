@@ -1,6 +1,6 @@
 # engineering-standard
 
-<!-- engineering-standard:begin v1.1.2 -->
+<!-- engineering-standard:begin v1.1.3 -->
 ## Engineering standard (required)
 
 This repository follows the engineering standard in

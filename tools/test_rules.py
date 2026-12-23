@@ -62,21 +62,59 @@ def matches(name: str, pattern: str) -> bool:
     return name == pattern or name.endswith("." + pattern)
 
 
-def imported_names(tree: ast.AST) -> dict:
-    """Local name -> the dotted name it was imported as."""
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+
+def own_nodes(scope: ast.AST):
+    """Every node inside `scope`, without going into the functions it defines."""
+    pending = list(ast.iter_child_nodes(scope))[::-1]
+    while pending:
+        node = pending.pop()  # in source order, so a later import of a name replaces an earlier one
+        yield node
+        if not isinstance(node, FUNCTIONS):
+            pending.extend(list(ast.iter_child_nodes(node))[::-1])
+
+
+def imported_names(scope: ast.AST) -> dict:
+    """Local name -> the dotted name it was imported as, for imports made directly in `scope`."""
     names = {}
-    for node in ast.walk(tree):
+    for node in own_nodes(scope):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname:
                     names[alias.asname] = alias.name
+                else:
+                    names[alias.name.split(".")[0]] = alias.name.split(".")[0]
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:  # `from .time import x` is local
             for alias in node.names:
                 names[alias.asname or alias.name] = f"{node.module}.{alias.name}"
     return names
 
 
-def fixed_conversion(name: str, call: ast.Call) -> bool:
+def calls_with_names(tree: ast.AST):
+    """(call, the real dotted name it calls) for every call, resolving import aliases scope by scope.
+
+    An import inside a function names something only inside that function, so `import datetime as
+    time` in a helper does not change what `time.time()` means in a test.
+    """
+    def visit(scope: ast.AST, outer: dict):
+        names = {**outer, **imported_names(scope)}
+
+        def real(call: ast.Call) -> str:
+            name = dotted(call.func)
+            head, _, rest = name.partition(".")
+            return names[head] + ("." + rest if rest else "") if head in names else name
+
+        for node in own_nodes(scope):
+            if isinstance(node, ast.Call):
+                yield node, real(node), real
+            if isinstance(node, FUNCTIONS):
+                yield from visit(node, names)
+
+    yield from visit(tree, {})
+
+
+def fixed_conversion(name: str, call: ast.Call, real) -> bool:
     """`time.gmtime(0)` and `time.strftime(fmt, time.gmtime(0))` convert a time they are given: no clock."""
     if matches(name, "time.gmtime"):
         position, keyword = 0, "secs"
@@ -86,12 +124,13 @@ def fixed_conversion(name: str, call: ast.Call) -> bool:
         return False
     given = call.args[position] if len(call.args) > position else next(
         (k.value for k in call.keywords if k.arg == keyword), None)
-    # Exempt only a time that is plainly there: a number, or a value built in place (whose own
-    # calls are checked separately). A missing argument, None, an unpacking or a variable may all
-    # mean "now"; mark a real exception on its line instead.
+    # Exempt only a time that is plainly there. A missing argument, None, an unpacking, a variable
+    # or the result of some other call may all mean "now"; mark a real exception on its line.
     if isinstance(given, ast.Constant):
         return isinstance(given.value, (int, float)) and not isinstance(given.value, bool)
-    return isinstance(given, (ast.Call, ast.Tuple))
+    if isinstance(given, ast.Call):
+        return matches(real(given), "time.gmtime") and fixed_conversion("time.gmtime", given, real)
+    return isinstance(given, ast.Tuple)  # a literal struct_time
 
 
 def is_test_file(name: str) -> bool:
@@ -109,19 +148,13 @@ def lint(path: str) -> list:
         if not ALLOW.search(lines[node.lineno - 1]):
             found.append((node.lineno, rule))
 
-    names = imported_names(tree)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            name = dotted(node.func)
-            head, _, rest = name.partition(".")
-            if head in names:  # `import time as t` / `from time import sleep`: use the real name
-                name = names[head] + ("." + rest if rest else "")
-            if name and fixed_conversion(name, node):
-                continue
+    for call, name, real in calls_with_names(tree):
+        if name and not fixed_conversion(name, call, real):
             for rule, patterns in CALLS.items():
-                if name and any(matches(name, pattern) for pattern in patterns):
-                    report(node, rule)
-        elif isinstance(node, ast.ClassDef):
+                if any(matches(name, pattern) for pattern in patterns):
+                    report(call, rule)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
             for base in node.bases:
                 leaf = dotted(base).rsplit(".", 1)[-1]
                 if leaf not in FRAMEWORK_BASES and (leaf.startswith("Test") or leaf.endswith(("Test", "Tests"))):

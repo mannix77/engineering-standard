@@ -116,3 +116,31 @@ def test_should_not_take_a_local_module_for_the_standard_one(tmp_path):
                                   "time.gmtime(*())", 'time.strftime("%Y", *())', "time.gmtime(stamp)"])
 def test_should_flag_a_conversion_given_no_time_to_convert(tmp_path, call):
     assert findings(tmp_path, f"def test_x():\n    stamp = {call}\n") == (1, [(2, "wall-clock")])
+
+
+def test_should_keep_an_alias_inside_the_function_that_imports_it(tmp_path):
+    source = ("import time\n\ndef test_clock():\n    stamp = time.time()\n\n"
+              "def helper():\n    import datetime as time\n    return time\n")
+    assert findings(tmp_path, source) == (1, [(4, "wall-clock")])
+
+
+def test_should_resolve_an_alias_imported_inside_the_test_itself(tmp_path):
+    source = "def test_x():\n    from time import sleep as nap\n    nap(1)\n"
+    assert findings(tmp_path, source) == (1, [(3, "sleep")])
+
+
+@pytest.mark.parametrize("call", ['time.gmtime({}.get("timestamp"))', "time.gmtime(load_stamp())",
+                                  'time.strftime("%Y", load_time())'])
+def test_should_flag_a_conversion_of_a_value_it_cannot_see(tmp_path, call):
+    assert findings(tmp_path, f"def test_x():\n    stamp = {call}\n") == (1, [(2, "wall-clock")])
+
+
+def test_should_not_let_a_helpers_own_import_hide_a_clock_read_in_a_test(tmp_path):
+    source = ("def helper():\n    import datetime as t\n    return t\n\n"
+              "import time as t\n\ndef test_clock():\n    stamp = t.time()\n")
+    assert findings(tmp_path, source) == (1, [(8, "wall-clock")])
+
+
+def test_should_use_the_later_of_two_imports_under_one_name(tmp_path):
+    source = "import datetime as clock\nimport time as clock\n\ndef test_clock():\n    stamp = clock.time()\n"
+    assert findings(tmp_path, source) == (1, [(5, "wall-clock")])
