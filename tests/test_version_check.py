@@ -87,12 +87,17 @@ def test_should_refuse_a_component_listed_twice(tmp_path):
     assert checked(tmp_path) == (1, ["COMPONENTS:2: 'billing' is listed twice"])
 
 
-def git(root, *args):
+def git_env():
+    """An environment with no AI session and no user git configuration, so tests do not depend on the machine."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "GIT_"))}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
                GIT_AUTHOR_NAME="Pat", GIT_AUTHOR_EMAIL="pat@example.com",
                GIT_COMMITTER_NAME="Pat", GIT_COMMITTER_EMAIL="pat@example.com")
-    result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+    return env
+
+
+def git(root, *args):
+    result = subprocess.run(["git", *args], cwd=root, env=git_env(), capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
 
 
@@ -242,7 +247,8 @@ def merging(behind):
     """The branch, moved on to 1.5.0, part-way through merging a main branch that is at 2.0.0."""
     (behind / "VERSION").write_text("1.5.0\n")
     git(behind, "commit", "-q", "-a", "-m", "Branch moves on")
-    merged = subprocess.run(["git", "merge", "-q", "main"], cwd=behind, capture_output=True, text=True, timeout=30)
+    merged = subprocess.run(["git", "merge", "-q", "main"], cwd=behind, env=git_env(), capture_output=True, text=True,
+                            timeout=30)
     assert merged.returncode == 1 and "VERSION" in merged.stdout  # the two versions conflict
     return behind
 
