@@ -13,8 +13,13 @@ automatically:
 ```
 AI-Model: claude-fable-5
 AI-Session: 13834f83-886f-4ff4-acdc-b0d563ef4cd7
-AI-Transcript: /home/you/claude-transcript-archive/13834f83-....jsonl
+AI-Transcript: local-archive/13834f83-....jsonl
 ```
+
+`local-archive/` means the transcript is in the author's own archive folder
+(`git config ai.transcriptArchiveDir`, by default `~/claude-transcript-archive`).
+The trailer never holds a path on the author's machine: a commit message is as
+public as its repository. With `ai.transcriptBaseUrl` set, it holds that address.
 
 Commits made outside a Claude session get `AI-Assisted: none`. The git author
 stays the accountable human; the model is metadata, not the author.
