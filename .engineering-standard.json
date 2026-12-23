@@ -9,7 +9,7 @@
     ".github/PULL_REQUEST_TEMPLATE.md": "24f890fa16dce754987edcf3c029e94cb2dea5e41a6222ec3c054e9e3f713f38",
     ".github/workflows/ai-attribution-audit.yml": "b62951547c7c30d535421e314eb81a6cc36b2ce49c55e9036aa314d1e56e1d2e",
     ".github/workflows/ai-attribution.yml": "5e6871e9530cb4e3c8b075e0700619d68a08281e02005d25b4e97febfdb6f220",
-    ".github/workflows/bdd-specs.yml": "5c98353d5cb6d22e4e392874303a5e9a8a504d421cd75378f474e79ff630b4aa",
+    ".github/workflows/bdd-specs.yml": "f287d1f76ff91c37fc0b494ac3d43b544e89a15177d495ceda093d3d52e7d43d",
     "docs/AI_ATTRIBUTION.md": "3fada057bc0692dae7782cb529518dcb268cd75a202e6546862f053c3de59895",
     "scripts/ai-attribution/check-commits.sh": "037c7b9f6efebb44aed609079186cc96d618f8b7ea1a005c7f7b017f08ddbf24",
     "scripts/ai-attribution/setup.sh": "ccbcc6b39e54f321cf3bd844855648476841a6d887fec6586a4c27fca9c373ed",
@@ -20,7 +20,7 @@
     "tools/bdd/example_map.py": "76a4f6b798a984d7492fa47b4e18781b04751133551380f87978f209a7d3a289",
     "tools/bdd/tdd_lint.py": "0ea8989d542fae5a7eb8727540b6be4b4d59e7a7cb36d9ce835aeebfe1d68b30",
     "tools/test_rules.py": "fd5aa9dde825f1bc402c4a422f1b8fc17c25d6101b4ddc3afe451b1a02081881",
-    "tools/version_check.py": "c54400a2348d7400111f14275db09004d32bcdf31d53b0c1e9e6e62818a6b7e7",
+    "tools/version_check.py": "260f56776a3dbe589e039be74bf05278da9804c41200e42a5e0bf88f7bb3729f",
     "docs/ENGINEERING_STANDARD.md": "d1221073771cb97b6f2bb36fa4c2161c463f17707b764129794caa37d1da3447"
   }
 }

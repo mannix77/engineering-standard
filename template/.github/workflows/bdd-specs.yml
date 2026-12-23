@@ -22,6 +22,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+          # A component that is a submodule keeps its VERSION in its own repository.
+          submodules: true
 
       - uses: actions/setup-python@v7
         with:

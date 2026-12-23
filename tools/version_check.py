@@ -8,7 +8,7 @@
 The check fails when a version is missing or malformed, when COMPONENTS names something that is
 not a directory inside the repository or names it twice and, with --base, when a version is lower
 than it was where the current work left that commit (their merge base, so a branch that is merely
-behind is not refused). A component that is a submodule is read from its own checkout. Blank lines and lines starting with # in COMPONENTS are ignored.
+behind is not refused). A component that is a submodule is read from its own repository. Blank lines and lines starting with # in COMPONENTS are ignored.
 No third-party dependencies.
 
 Usage:
@@ -42,28 +42,63 @@ def on_disk(root: Path, name: str):
     return (root / name).read_text() if (root / name).is_file() else None
 
 
-def is_submodule(root: Path, directory: str) -> bool:
-    """Whether the index holds `directory` as another repository, whose files it therefore does not list."""
-    entry = subprocess.run(["git", "ls-files", "-s", "--", directory], cwd=root, capture_output=True, text=True,
-                           timeout=30)
-    return entry.stdout.startswith("160000 ")
+def gitlink(root: Path, directory: str, commit: str | None = None):
+    """The commit that `directory` is pinned to as a repository of its own, or None if it is not one.
+
+    Read from the index, or from `commit`. Only `directory` itself counts: another repository
+    somewhere beneath it does not make it one.
+    """
+    listing = ["git", "ls-tree", "-z", commit, "--", directory] if commit else [
+        "git", "ls-files", "-s", "-z", "--", directory]
+    listed = subprocess.run(listing, cwd=root, capture_output=True, text=True, timeout=30)
+    for record in listed.stdout.split("\0"):
+        fields, _, path = record.partition("\t")
+        if path == directory and fields.startswith("160000 "):
+            return fields.split()[2 if commit else 1]
+    return None
+
+
+def committed(root: Path, name: str, commit: str | None = None):
+    """The text of `name` in the index, or in `commit`; None if it is not there.
+
+    A file inside a component that is a repository of its own (a submodule) is read from that
+    repository, at the commit the index or `commit` pins it to.
+    """
+    parent, _, leaf = name.rpartition("/")
+    pinned = gitlink(root, parent, commit) if parent else None
+    if pinned:
+        return git_show(root / parent, f"{pinned}:{leaf}")
+    return git_show(root, f"{commit or ''}:{name}")
 
 
 def reader(root: Path, staged: bool):
     """A function giving the text of a file by name, or None if it does not exist."""
-    if not staged:
-        return lambda name: on_disk(root, name)
+    if staged:
+        return lambda name: committed(root, name)
+    return lambda name: on_disk(root, name)
 
-    def read_staged(name: str):
-        parent = name.rpartition("/")[0]
-        if parent and is_submodule(root, parent):
-            return on_disk(root, name)
-        return git_show(root, f":{name}")
-    return read_staged
+
+def commit_of(root: Path, ref: str):
+    found = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=root,
+                           capture_output=True, text=True, timeout=30)
+    return found.stdout.strip() if found.returncode == 0 else None
+
+
+def merging_in(root: Path, base: str) -> bool:
+    """Whether a merge is under way that brings all of `base` into the current work."""
+    return commit_of(root, "MERGE_HEAD") is not None and subprocess.run(
+        ["git", "merge-base", "--is-ancestor", base, "MERGE_HEAD"], cwd=root, capture_output=True,
+        timeout=30).returncode == 0
 
 
 def fork_point(root: Path, base: str) -> str:
-    """The commit where the current work left `base`; `base` itself if they share no history."""
+    """The commit where the current work left `base`.
+
+    `base` itself if they share no history, or if a merge under way is bringing `base` in: the
+    commit will then contain `base`, so its versions may not be lower than `base`'s.
+    """
+    if merging_in(root, base):
+        return base
     merged = subprocess.run(["git", "merge-base", "HEAD", base], cwd=root, capture_output=True, text=True, timeout=30)
     return merged.stdout.strip() if merged.returncode == 0 and merged.stdout.strip() else base
 
@@ -96,6 +131,8 @@ def check(root: Path, base: str | None, staged: bool = False) -> tuple:
     """(problems, report lines) for the repository at `root`."""
     read = reader(root, staged)
     start = fork_point(root, base) if base else None
+    where = f" on {base}" if start == base or start == commit_of(root, base) else (
+        f", its version where this branch left {base}")
     listing = read("COMPONENTS")
     names, problems = components(root, listing)
     if listing is None and staged and (root / "COMPONENTS").is_file():
@@ -104,6 +141,9 @@ def check(root: Path, base: str | None, staged: bool = False) -> tuple:
     for label, name, owner in [("repository", "VERSION", "the repository")] + [
             (c, f"{c}/VERSION", f"the component '{c}'") for c in names]:
         text = read(name)
+        if text is None and label != "repository" and gitlink(root, label):
+            problems.append(f"{name}: cannot be read; the submodule '{label}' is not checked out")
+            continue
         if text is None and staged and (root / name).is_file():
             problems.append(f"{name}: not staged; run: git add {name}")
             continue
@@ -115,9 +155,9 @@ def check(root: Path, base: str | None, staged: bool = False) -> tuple:
         if version is None:
             problems.append(f"{name}: {text!r} is not MAJOR.MINOR.PATCH")
             continue
-        before = parse(git_show(root, f"{start}:{name}") or "") if start else None
+        before = parse(committed(root, name, start) or "") if start else None
         if before is not None and version < before:
-            problems.append(f"{name}: {text} is lower than {'.'.join(map(str, before))} on {base}")
+            problems.append(f"{name}: {text} is lower than {'.'.join(map(str, before))}{where}")
             continue
         report.append(f"{label} {text}")
     return problems, report
@@ -135,8 +175,7 @@ def main(argv: list) -> int:
         print(__doc__)
         return 2
     root = Path.cwd()
-    if base and subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"], cwd=root,
-                               capture_output=True, timeout=30).returncode != 0:
+    if base and commit_of(root, base) is None:
         print(f"version_check: {base} is not a commit in this repository")
         return 2
     problems, report = check(root, base, staged)

@@ -169,6 +169,53 @@ def test_should_read_the_version_of_a_component_that_is_its_own_repository(commi
     assert checked(committed, "--staged") == (0, ["repository 1.4.1", "worker 1.0.0"])
 
 
+def own_repository(path, version):
+    """Make `path` a git repository of its own, committed at `version`."""
+    path.mkdir()
+    git(path, "init", "-q", "-b", "main")
+    (path / "VERSION").write_text(version + "\n")
+    git(path, "add", "-A")
+    git(path, "commit", "-q", "-m", "Component")
+
+
+def test_should_check_the_staged_version_of_a_component_that_only_contains_another_repository(committed):
+    (committed / "COMPONENTS").write_text("worker\n")
+    (committed / "worker").mkdir()
+    own_repository(committed / "worker" / "0vendor", "9.9.9")
+    (committed / "worker" / "VERSION").write_text("bad\n")
+    git(committed, "-c", "advice.addEmbeddedRepo=false", "add", "-A")
+    (committed / "worker" / "VERSION").write_text("1.0.0\n")
+    assert checked(committed, "--staged") == (1, ["worker/VERSION: 'bad' is not MAJOR.MINOR.PATCH"])
+
+
+@pytest.fixture
+def with_worker_repository(committed):
+    """A repository committed with a worker component that is its own repository at 2.0.0."""
+    own_repository(committed / "worker", "2.0.0")
+    (committed / "COMPONENTS").write_text("worker\n")
+    git(committed, "-c", "advice.addEmbeddedRepo=false", "add", "-A")
+    git(committed, "commit", "-q", "-m", "Add the worker")
+    return committed
+
+
+def move_worker(root, version):
+    (root / "worker" / "VERSION").write_text(version + "\n")
+    git(root / "worker", "commit", "-q", "-a", "-m", "Move")
+    git(root, "add", "-A")
+
+
+def test_should_refuse_a_lowered_version_in_a_component_that_is_its_own_repository(with_worker_repository):
+    move_worker(with_worker_repository, "1.0.0")
+    assert checked(with_worker_repository, "--staged", "--base", "HEAD") == (
+        1, ["worker/VERSION: 1.0.0 is lower than 2.0.0 on HEAD"])
+
+
+def test_should_accept_a_raised_version_in_a_component_that_is_its_own_repository(with_worker_repository):
+    move_worker(with_worker_repository, "2.1.0")
+    assert checked(with_worker_repository, "--staged", "--base", "HEAD") == (
+        0, ["repository 1.4.1", "worker 2.1.0"])
+
+
 @pytest.fixture
 def behind(committed):
     """A branch at 1.4.1 whose main branch has since moved on to 2.0.0."""
@@ -186,7 +233,41 @@ def test_should_accept_a_branch_that_is_behind_a_base_whose_version_rose(behind)
 
 def test_should_refuse_a_version_lower_than_where_the_branch_left_the_base(behind):
     (behind / "VERSION").write_text("1.4.0\n")
-    assert checked(behind, "--base", "main") == (1, ["VERSION: 1.4.0 is lower than 1.4.1 on main"])
+    assert checked(behind, "--base", "main") == (
+        1, ["VERSION: 1.4.0 is lower than 1.4.1, its version where this branch left main"])
+
+
+@pytest.fixture
+def merging(behind):
+    """The branch, moved on to 1.5.0, part-way through merging a main branch that is at 2.0.0."""
+    (behind / "VERSION").write_text("1.5.0\n")
+    git(behind, "commit", "-q", "-a", "-m", "Branch moves on")
+    merged = subprocess.run(["git", "merge", "-q", "main"], cwd=behind, capture_output=True, text=True, timeout=30)
+    assert merged.returncode == 1 and "VERSION" in merged.stdout  # the two versions conflict
+    return behind
+
+
+def test_should_refuse_a_merge_that_keeps_a_version_lower_than_the_base(merging):
+    (merging / "VERSION").write_text("1.5.0\n")
+    git(merging, "add", "VERSION")
+    assert checked(merging, "--staged", "--base", "main") == (1, ["VERSION: 1.5.0 is lower than 2.0.0 on main"])
+
+
+def test_should_accept_a_merge_that_takes_the_version_of_the_base(merging):
+    (merging / "VERSION").write_text("2.0.0\n")
+    git(merging, "add", "VERSION")
+    assert checked(merging, "--staged", "--base", "main") == (0, ["repository 2.0.0"])
+
+
+def test_should_check_the_commit_a_component_repository_is_pinned_to(with_worker_repository):
+    (with_worker_repository / "worker" / "VERSION").write_text("garbage\n")
+    assert checked(with_worker_repository, "--staged") == (0, ["repository 1.4.1", "worker 2.0.0"])
+
+
+def test_should_say_a_component_repository_is_not_checked_out(with_worker_repository, tmp_path_factory):
+    clone = tmp_path_factory.mktemp("clone") / "project"
+    git(with_worker_repository, "clone", "-q", str(with_worker_repository), str(clone))
+    assert checked(clone) == (1, ["worker/VERSION: cannot be read; the submodule 'worker' is not checked out"])
 
 
 def test_should_refuse_a_base_that_is_not_a_commit(committed):
