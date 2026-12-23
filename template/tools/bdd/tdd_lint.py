@@ -203,34 +203,66 @@ def _after_annotations(text: str) -> str:
         rest = rest[noise.end():]
 
 
-def _jvm_body(declaration: str, following: list, name: str) -> list:
+KOTLIN_EXPRESSION = re.compile(r"\s*(?::\s*[\w<>?,.\[\]\s]+?)?\s*=(?!=)")
+JVM_NEXT_MEMBER = re.compile(r"\s*(?:@|\}|(?:public|private|internal|protected|override|suspend)\b|fun\b)")
+
+
+def _jvm_body(declaration: str, following: list, name_end: int) -> list:
     """The lines of a JVM test's body, given its declaration line and the lines after it.
 
-    The method's own name and parameters are left out: a method named `shouldX(` is not an
-    assertion. A Kotlin expression body (`fun shouldX() = assertFails { ... }`) is kept whole.
+    `name_end` is where the method's name ends in `declaration`. The name and parameters are left
+    out: a method named `shouldX(` is not an assertion. A Kotlin expression body, with or without
+    a return type and whether it starts on this line or the next, is kept whole.
     """
-    at = declaration.find(name)
-    opened = declaration.find("(", at) if at >= 0 else -1
+    opened = declaration.find("(", name_end)
     end = _closing(declaration, opened) if opened >= 0 else -1
     after = declaration[end:] if end >= 0 else ""
-    if after.lstrip().startswith("="):
-        expression = after.lstrip()[1:]
-        return _brace_body([expression] + following, 0) if "{" in expression else [expression]
+    expression = KOTLIN_EXPRESSION.match(after)
+    if expression:
+        first, rest = after[expression.end():], list(following)
+        if not first.strip():  # `fun shouldX() =` with the expression on the lines that follow
+            first = rest.pop(0) if rest else ""
+        if "{" in first:
+            return _brace_body([first] + rest, 0)
+        more = []
+        for line in rest:  # a call chain may continue until a blank line or the next member
+            if not line.strip() or JVM_NEXT_MEMBER.match(line):
+                break
+            more.append(line)
+        return [first] + more
     body = _brace_body([after] + following, 0)
     head, brace, rest = body[0].partition("{")
     return [rest if brace else ""] + body[1:]
 
 
+def _without_hash_comment(line: str) -> str:
+    """`line` without a trailing `#` comment; a `#` inside a string literal is kept."""
+    quote, escaped = "", False
+    for index, ch in enumerate(line):
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":
+            return line[:index]
+    return line
+
+
 def _python_body(lines: list, start: int, indent: int) -> list:
     """The body of the Python test declared at `lines[start]`, whose signature may span lines."""
-    text, last = lines[start], start
+    text, last = _without_hash_comment(lines[start]), start
     opened = text.find("(")
     while _closing(text, opened) < 0 and last + 1 < len(lines):
         last += 1
-        text += "\n" + lines[last]
+        text += "\n" + _without_hash_comment(lines[last])  # an apostrophe in a comment opens no string
     end = _closing(text, opened)
     inline = re.match(r"\s*(?:->[^:\n]+)?:[ \t]*(\S[^\n]*)?", text[end:]) if end >= 0 else None
-    first = [inline.group(1)] if inline and inline.group(1) and not inline.group(1).startswith("#") else []
+    first = [inline.group(1)] if inline and inline.group(1) else []
     return first + _indented_body(lines, last + 1, indent)
 
 
@@ -292,13 +324,13 @@ def extract_tests(path: str, lines: list) -> list:
                 continue
             bt = BACKTICK_METHOD.match(line)
             if bt:
-                body = _jvm_body(line, lines[i + 1:], bt.group(1))
+                body = _jvm_body(line, lines[i + 1:], bt.end(1))
                 tests.append(TestCase(normalise(bt.group(1)), bt.group(1), i + 1, body, "jvm"))
                 pending = False
                 continue
             m = JVM_METHOD.match(line)
             if m and m.group(1) not in ("if", "for", "while", "switch", "return", "new"):
-                body = _jvm_body(line, lines[i + 1:], m.group(1))
+                body = _jvm_body(line, lines[i + 1:], m.end(1))
                 tests.append(TestCase(normalise(m.group(1)), m.group(1), i + 1, body, "jvm"))
                 pending = False
         return tests
@@ -332,7 +364,7 @@ def check_file(path: str, max_lines: int, helper_re: Optional[re.Pattern] = None
         body_text = "\n".join(tc.body)
         code = re.sub(r"^\s*(#|//).*$", "", body_text, flags=re.MULTILINE)
         # string literals (incl. the test's own name in JS/Ruby declarations) are not code
-        code = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'|`[^`\n]*`', '""', code)
+        code = re.sub(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`[^`\n]*`', '""', code)
         # With string contents gone, what follows a comment marker is a comment, not code.
         code = re.sub(r"#.*$" if tc.style in ("python", "ruby") else r"//.*$", "", code, flags=re.MULTILINE)
 

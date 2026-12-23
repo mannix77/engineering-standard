@@ -102,3 +102,23 @@ def test_should_not_read_a_trailing_comment_as_code(tmp_path):
 def test_should_check_a_java_test_that_follows_two_annotations_on_one_line(tmp_path):
     source = 'class SampleTest {\n    @Test @DisplayName("rejects (empty) input") public void shouldRejectEmptyInput() {}\n}\n'
     assert lint(sample(tmp_path, "SampleTest.java", source)) == (1, ["no-assertion"])
+
+
+@pytest.mark.parametrize("declaration", [
+    "fun `should reject ( invalid input`() { assertTrue(rejected()) }",
+    "fun shouldAddTwoNumbers(): Unit = assertEquals(2, add(1, 1))",
+    "fun shouldAcceptValidValue() =\n        assertTrue(valid())",
+])
+def test_should_see_the_assertion_in_a_kotlin_test_however_it_is_declared(tmp_path, declaration):
+    source = "class SampleTest {\n    @Test\n    %s\n\n    @Test\n    fun shouldAlsoPass() { assertTrue(true) }\n}\n" % declaration
+    assert lint(sample(tmp_path, "SampleTest.kt", source)) == (0, [])
+
+
+def test_should_ignore_a_comment_inside_a_signature(tmp_path):
+    source = "def test_should_accept_default(\n    value=1,  # caller's default\n    ):\n    assert value == 1\n"
+    assert lint(sample(tmp_path, "test_sample.py", source)) == (0, [])
+
+
+def test_should_not_take_a_hash_inside_a_string_for_a_comment(tmp_path):
+    source = 'def test_should_accept_a_quoted_hash():\n    value = "\\"#"; assert value\n'
+    assert lint(sample(tmp_path, "test_sample.py", source)) == (0, [])

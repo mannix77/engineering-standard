@@ -19,7 +19,8 @@ AI-Transcript: local-archive/13834f83-....jsonl
 `local-archive/` means no published address is configured. With the default
 `file` backend the transcript is in the author's own archive folder
 (`git config ai.transcriptArchiveDir`, by default `~/claude-transcript-archive`);
-with another backend it is wherever that backend put it.
+with `github`, `s3` or `azure` it is wherever that backend put it; with `none`
+nothing is kept and the reference resolves to nothing.
 The trailer never holds a path on the author's machine: a commit message is as
 public as its repository. With `ai.transcriptBaseUrl` set, it holds that address.
 

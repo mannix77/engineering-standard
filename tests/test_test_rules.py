@@ -139,3 +139,8 @@ def test_should_not_let_a_helpers_own_import_hide_a_clock_read_in_a_test(tmp_pat
     source = ("def helper():\n    import datetime as t\n    return t\n\n"
               "import time as t\n\ndef test_clock():\n    stamp = t.time()\n")
     assert findings(tmp_path, source) == (1, [(8, "wall-clock")])
+
+
+def test_should_use_the_later_of_two_imports_under_one_name(tmp_path):
+    source = "import datetime as clock\nimport time as clock\n\ndef test_clock():\n    stamp = clock.time()\n"
+    assert findings(tmp_path, source) == (1, [(5, "wall-clock")])

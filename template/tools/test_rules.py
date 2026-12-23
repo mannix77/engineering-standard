@@ -67,12 +67,12 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 def own_nodes(scope: ast.AST):
     """Every node inside `scope`, without going into the functions it defines."""
-    pending = list(ast.iter_child_nodes(scope))
+    pending = list(ast.iter_child_nodes(scope))[::-1]
     while pending:
-        node = pending.pop()
+        node = pending.pop()  # in source order, so a later import of a name replaces an earlier one
         yield node
         if not isinstance(node, FUNCTIONS):
-            pending.extend(ast.iter_child_nodes(node))
+            pending.extend(list(ast.iter_child_nodes(node))[::-1])
 
 
 def imported_names(scope: ast.AST) -> dict:
