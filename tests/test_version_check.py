@@ -88,7 +88,7 @@ def committed(tmp_path):
 @pytest.mark.parametrize("lower", ["1.4.0", "1.3.9", "0.9.9"])
 def test_should_refuse_a_repository_version_lower_than_the_base(committed, lower):
     (committed / "VERSION").write_text(lower + "\n")
-    assert checked(committed, "--base", "HEAD") == (1, [f"VERSION: {lower} is lower than 1.4.1 in HEAD"])
+    assert checked(committed, "--base", "HEAD") == (1, [f"VERSION: {lower} is lower than 1.4.1 on HEAD"])
 
 
 @pytest.mark.parametrize("same_or_higher", ["1.4.1", "1.4.2", "1.10.0", "2.0.0"])
@@ -111,9 +111,22 @@ def test_should_check_what_is_staged_when_asked(committed):
     assert checked(committed, "--staged") == (1, ["VERSION: 'banana' is not MAJOR.MINOR.PATCH"])
 
 
-def test_should_report_a_staged_version_missing_from_the_commit(committed):
-    git(committed, "rm", "-q", "--cached", "VERSION")
+def test_should_report_a_version_removed_from_the_commit(committed):
+    git(committed, "rm", "-q", "VERSION")
     assert checked(committed, "--staged") == (1, ["VERSION: missing; the repository has no version"])
+
+
+def test_should_say_a_version_left_on_disk_is_not_staged(committed):
+    git(committed, "rm", "-q", "--cached", "VERSION")
+    assert checked(committed, "--staged") == (1, ["VERSION: not staged; run: git add VERSION"])
+
+
+def test_should_say_a_component_version_on_disk_is_not_staged(committed):
+    (committed / "COMPONENTS").write_text("worker\n")
+    (committed / "worker").mkdir()
+    (committed / "worker" / "VERSION").write_text("0.0.1\n")
+    git(committed, "add", "COMPONENTS")
+    assert checked(committed, "--staged") == (1, ["worker/VERSION: not staged; run: git add worker/VERSION"])
 
 
 def test_should_refuse_a_base_that_is_not_a_commit(committed):

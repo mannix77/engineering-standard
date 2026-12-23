@@ -9,6 +9,11 @@ Feature: Versioning every repository and component
       When the owner adopts the standard
       Then the repository is at version 0.1.0
 
+    Scenario: The owner is told the starting version is an assumption
+      Given a repository with no version
+      When the owner adopts the standard
+      Then the owner is told to replace 0.1.0 with the project's real version
+
     Scenario: A repository that already has a version adopts the standard
       Given a repository at version 2.3.4
       When the owner adopts the standard
@@ -74,3 +79,13 @@ Feature: Versioning every repository and component
       Given an adopted repository committed at 0.1.0 with 0.0.9 staged under a working copy at 0.2.0
       When the staged change is committed
       Then the commit is refused naming the repository's version
+
+    Scenario: The adopted version was never staged
+      Given an adopted repository whose version is not staged
+      When the staged change is committed
+      Then the commit is refused saying the version is not staged
+
+    Scenario: A mistaken version on a branch is corrected
+      Given a branch that raised 0.1.0 to 2.0.0 by mistake with 0.2.0 staged
+      When the staged change is committed
+      Then the branch is at version 0.2.0

@@ -143,6 +143,24 @@ def adopted_with_lower_version_hidden(repo):
     (repo / "VERSION").write_text("0.2.0\n")
 
 
+@given("an adopted repository whose version is not staged")
+def adopted_with_unstaged_version(repo):
+    adopted(repo)
+    assert (repo / "VERSION").read_text() == "0.1.0\n"
+    assert run(["git", "add", "CLAUDE.md"], cwd=repo, env=git_env()).returncode == 0
+
+
+@given("a branch that raised 0.1.0 to 2.0.0 by mistake with 0.2.0 staged")
+def branch_with_mistaken_version(repo):
+    adopted(repo)
+    commit_all(repo)
+    assert run(["git", "show", "main:VERSION"], cwd=repo).stdout == "0.1.0\n"
+    assert run(["git", "checkout", "-q", "-b", "feature"], cwd=repo, env=git_env()).returncode == 0
+    (repo / "VERSION").write_text("2.0.0\n")
+    commit_all(repo)
+    stage_version(repo, "0.2.0")
+
+
 # --- action ----------------------------------------------------------------
 
 @when("the owner adopts the standard")
@@ -210,7 +228,7 @@ def fails_without_worker_version(outcome):
 
 @then("the check fails naming the billing service's version")
 def fails_on_lowered_version(outcome):
-    assert report(outcome) == (1, ["billing/VERSION: 1.3.9 is lower than 1.4.0 in HEAD"])
+    assert report(outcome) == (1, ["billing/VERSION: 1.3.9 is lower than 1.4.0 on HEAD"])
 
 
 @then(parsers.parse("the check passes reporting the billing service at {version}"))
@@ -229,4 +247,23 @@ def commit_refused(repo, outcome):
     result = outcome["result"]
     committed = run(["git", "show", "HEAD:VERSION"], cwd=repo).stdout
     assert (result.returncode, result.stderr.splitlines(), committed) == (
-        1, ["VERSION: 0.0.9 is lower than 0.1.0 in HEAD"], "0.1.0\n")
+        1, ["VERSION: 0.0.9 is lower than 0.1.0 on main"], "0.1.0\n")
+
+
+@then("the commit is refused saying the version is not staged")
+def commit_refused_unstaged(outcome):
+    result = outcome["result"]
+    assert (result.returncode, result.stderr.splitlines()) == (
+        1, ["VERSION: not staged; run: git add VERSION"])
+
+
+@then(parsers.parse("the branch is at version {version}"))
+def branch_version_is(repo, outcome, version):
+    committed = run(["git", "show", "HEAD:VERSION"], cwd=repo).stdout
+    assert (outcome["result"].returncode, committed) == (0, version + "\n")
+
+
+@then("the owner is told to replace 0.1.0 with the project's real version")
+def told_version_is_assumed(outcome):
+    assert ("VERSION started at 0.1.0. If the project already has a version (a package manifest, a release "
+            "tag), put that in VERSION before committing.") in outcome["result"].stdout.splitlines()

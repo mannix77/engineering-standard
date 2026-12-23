@@ -112,6 +112,8 @@ def seed_version(repo: Path) -> None:
     path = repo / "VERSION"
     if not path.exists():
         path.write_text("0.1.0\n")
+        print("VERSION started at 0.1.0. If the project already has a version (a package manifest, a release "
+              "tag), put that in VERSION before committing.")
 
 
 def adopt(repo: Path) -> int:
@@ -124,7 +126,7 @@ def adopt(repo: Path) -> int:
     if (repo / ".git").exists():
         subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=repo, check=True)
     print(f"engineering standard v{VERSION} installed in {repo} ({len(hashes)} managed files)")
-    print("Next: review the changes, add the project's tests workflow if it has none, and commit on a branch.")
+    print("Next: review the changes, add the project's tests workflow if it has none, and commit on a branch with everything adopted staged (git add -A).")
     versions = subprocess.run([sys.executable, "tools/version_check.py"], cwd=repo, capture_output=True, text=True)
     if versions.returncode != 0:
         print("Versions need fixing before the next commit, which the pre-commit hook will otherwise refuse "

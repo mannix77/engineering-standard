@@ -7,13 +7,13 @@
 
 The check fails when a version is missing or malformed, when COMPONENTS names something that is
 not a directory inside the repository or names it twice and, with --base, when a version is lower
-than it was at that commit. Blank lines and lines starting with # in COMPONENTS are ignored.
+than it is on that commit. Blank lines and lines starting with # in COMPONENTS are ignored.
 No third-party dependencies.
 
 Usage:
     python3 tools/version_check.py                 check the files in the current directory
     python3 tools/version_check.py --staged        check what is staged for commit instead
-    python3 tools/version_check.py --base REF      also refuse a version lower than at REF
+    python3 tools/version_check.py --base REF      also refuse a version lower than on REF
 """
 from __future__ import annotations
 
@@ -69,6 +69,9 @@ def check(root: Path, base: str | None, staged: bool = False) -> tuple:
     for label, name, owner in [("repository", "VERSION", "the repository")] + [
             (c, f"{c}/VERSION", f"the component '{c}'") for c in names]:
         text = read(name)
+        if text is None and staged and (root / name).is_file():
+            problems.append(f"{name}: not staged; run: git add {name}")
+            continue
         if text is None:
             problems.append(f"{name}: missing; {owner} has no version")
             continue
@@ -79,7 +82,7 @@ def check(root: Path, base: str | None, staged: bool = False) -> tuple:
             continue
         before = parse(git_show(root, f"{base}:{name}") or "") if base else None
         if before is not None and version < before:
-            problems.append(f"{name}: {text} is lower than {'.'.join(map(str, before))} in {base}")
+            problems.append(f"{name}: {text} is lower than {'.'.join(map(str, before))} on {base}")
             continue
         report.append(f"{label} {text}")
     return problems, report

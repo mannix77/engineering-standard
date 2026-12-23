@@ -4,7 +4,7 @@
 - Example: The one where a repository that never had a version adopts the standard
   - Context: a repository with no version file
   - Action:  the owner adopts the standard
-  - Outcome: the repository starts at version 0.1.0
+  - Outcome: the repository starts at version 0.1.0 and the owner is told to replace it with the project's real version if it has one
 - Example: The one where the repository already has a version
   - Context: a repository at version 2.3.4
   - Action:  the owner adopts the standard
@@ -59,6 +59,14 @@
   - Context: an adopted repository committed at 0.1.0 with 0.0.9 staged and 0.2.0 in the working copy
   - Action:  the change is committed
   - Outcome: the commit is refused, because the commit would hold 0.0.9
+- Example: The one where the adopted version was never staged
+  - Context: an adopted repository whose version file is on disk and not staged
+  - Action:  another change is committed
+  - Outcome: the commit is refused saying the version is not staged
+- Example: The one where a mistaken version on a branch is corrected
+  - Context: an adopted repository at 0.1.0 on main, with a branch whose last commit raised it to 2.0.0 by mistake and 0.2.0 now staged
+  - Action:  the change is committed
+  - Outcome: the commit is accepted, because 0.2.0 is not lower than main's 0.1.0
 
 ## Questions
 - Should the check fail when a component's files change and its version does not? (owner: repository owner) — not in this version: a documentation or test-only change needs no bump, and a machine cannot tell which is which. The rule is in the standard and a reviewer applies it.
