@@ -1,10 +1,26 @@
 #!/bin/sh
-# Engineering standard gates, run when a commit touches specifications or tests.
+# Engineering standard gates.
+# On every commit:
+#   0. Versions: the repository and each component in COMPONENTS has a well-formed
+#      VERSION staged, none lower than on the main branch (tools/version_check.py).
+# When a commit touches specifications or tests:
 #   1. Spec ratchet: lint findings in feature files and tests may not rise above
 #      tools/bdd/baseline.json.
 #   2. Test rules: no wall clock, sleeping, network or inherited test classes
 #      (tools/test_rules.py; exceptions are marked on the line with a reason).
 # Bypass in an emergency with: git commit --no-verify
+# The staged versions are checked, not the working tree: that is what the commit will hold.
+# They are compared with the main branch rather than the last commit, so a version raised
+# by mistake in an earlier commit on a branch can still be corrected.
+base=""
+for ref in origin/HEAD origin/main origin/master main master HEAD; do
+    if git rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then base=$ref; break; fi
+done
+if [ -n "$base" ]; then
+    versions=$(python3 tools/version_check.py --staged --base "$base") || { echo "$versions" >&2; exit 1; }
+else
+    versions=$(python3 tools/version_check.py --staged) || { echo "$versions" >&2; exit 1; }
+fi
 if git diff --cached --name-only --diff-filter=ACM | grep -qE '(\.feature$|(^|/)tests?/.*\.(py|js|jsx|ts|tsx|mjs|cjs|java|kt|cs|go|rb|swift)$)'; then
     python3 tools/bdd/check_specs.py || exit 1
     if [ -d tests ]; then

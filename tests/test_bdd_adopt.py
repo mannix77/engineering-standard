@@ -109,7 +109,7 @@ def owner_checks(repo, outcome):
 def commit_by_hand(repo):
     (repo / "notes.txt").write_text("hello\n")
     env = human_env()
-    assert run(["git", "add", "notes.txt"], cwd=repo, env=env).returncode == 0
+    assert run(["git", "add", "-A"], cwd=repo, env=env).returncode == 0  # with the adopted files: the hook needs VERSION
     committed = run(["git", "commit", "-q", "-m", "Add notes"], cwd=repo, env=env)
     assert committed.returncode == 0, committed.stderr
 
@@ -122,7 +122,7 @@ def tooling_installed(repo):
         ".githooks/prepare-commit-msg", ".githooks/pre-commit", MANAGED_SCRIPT,
         "scripts/ai-attribution/setup.sh", "scripts/ai-attribution/trailer-block.sh",
         "tools/bdd/bdd_lint.py", "tools/bdd/tdd_lint.py", "tools/bdd/check_specs.py",
-        "tools/bdd/example_map.py", "tools/bdd/baseline.json", "tools/test_rules.py",
+        "tools/bdd/example_map.py", "tools/bdd/baseline.json", "tools/test_rules.py", "tools/version_check.py",
         ".github/workflows/ai-attribution.yml", ".github/workflows/ai-attribution-audit.yml",
         ".github/workflows/bdd-specs.yml", ".github/PULL_REQUEST_TEMPLATE.md",
         ".claude/hooks/session_start.py", ".claude/settings.json",

@@ -8,6 +8,7 @@ Managed files (everything under template/, plus docs/ENGINEERING_STANDARD.md) ar
 the standard owns them. Project-owned files are created once and then left alone, or merged:
 
     tools/bdd/baseline.json   seeded from the repository's current lint findings, never rewritten
+    VERSION                   started at 0.1.0 if the repository has none, never rewritten
     CLAUDE.md                 the standard's block is added or replaced; the rest is the project's
     .claude/settings.json     the attribution hooks are added; other settings are kept
 
@@ -106,16 +107,30 @@ def seed_baseline(repo: Path) -> None:
     path.write_text(json.dumps(baseline, indent=2) + "\n")
 
 
+def seed_version(repo: Path) -> None:
+    """A repository with no version starts at 0.1.0; one that has a version keeps it."""
+    path = repo / "VERSION"
+    if not path.exists():
+        path.write_text("0.1.0\n")
+        print("VERSION started at 0.1.0. If the project already has a version (a package manifest, a release "
+              "tag), put that in VERSION before committing.")
+
+
 def adopt(repo: Path) -> int:
     hashes = install_managed(repo)
     seed_baseline(repo)
+    seed_version(repo)
     merge_claude_md(repo)
     merge_settings(repo)
     (repo / RECORD).write_text(json.dumps({"version": VERSION, "files": hashes}, indent=2) + "\n")
     if (repo / ".git").exists():
         subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=repo, check=True)
     print(f"engineering standard v{VERSION} installed in {repo} ({len(hashes)} managed files)")
-    print("Next: review the changes, add the project's tests workflow if it has none, and commit on a branch.")
+    print("Next: review the changes, add the project's tests workflow if it has none, and commit on a branch with everything adopted staged (git add -A).")
+    versions = subprocess.run([sys.executable, "tools/version_check.py"], cwd=repo, capture_output=True, text=True)
+    if versions.returncode != 0:
+        print("Versions need fixing before the next commit, which the pre-commit hook will otherwise refuse "
+              f"(standard, section 9):\n{versions.stdout.rstrip()}")
     return 0
 
 
