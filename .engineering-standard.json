@@ -1,5 +1,5 @@
 {
-  "version": "1.1.2",
+  "version": "1.1.3",
   "files": {
     ".claude/hooks/post_bash_upload.py": "19af56dc998431dc1e4b077c79c834808e1ab4e243b370acc6365ca28bc3f2d7",
     ".claude/hooks/session_end.py": "899174596e25a63bf9e1b57073a4a25d324828e129960443e5bfd9e02f821f03",
@@ -10,7 +10,7 @@
     ".github/workflows/ai-attribution-audit.yml": "b62951547c7c30d535421e314eb81a6cc36b2ce49c55e9036aa314d1e56e1d2e",
     ".github/workflows/ai-attribution.yml": "5e6871e9530cb4e3c8b075e0700619d68a08281e02005d25b4e97febfdb6f220",
     ".github/workflows/bdd-specs.yml": "f287d1f76ff91c37fc0b494ac3d43b544e89a15177d495ceda093d3d52e7d43d",
-    "docs/AI_ATTRIBUTION.md": "3fada057bc0692dae7782cb529518dcb268cd75a202e6546862f053c3de59895",
+    "docs/AI_ATTRIBUTION.md": "938e0d0783a4144ffca1701454d75a2b43bd13fa4ea591850b36cee6ed39b6aa",
     "scripts/ai-attribution/check-commits.sh": "037c7b9f6efebb44aed609079186cc96d618f8b7ea1a005c7f7b017f08ddbf24",
     "scripts/ai-attribution/setup.sh": "ccbcc6b39e54f321cf3bd844855648476841a6d887fec6586a4c27fca9c373ed",
     "scripts/ai-attribution/trailer-block.sh": "537bc823909269cb7e51a7a41c32bfd773f11a60f913ba0d8ac9205f80428387",
@@ -18,8 +18,8 @@
     "tools/bdd/bdd_lint.py": "accaebd2c1c5f3939fdeb7923485d79457915f8f86a9ed12b5c839f334ec3477",
     "tools/bdd/check_specs.py": "c6db883d906ef1f332ae300f57f2646caeac9f7f9e3aa41036fc01cf40e9a154",
     "tools/bdd/example_map.py": "76a4f6b798a984d7492fa47b4e18781b04751133551380f87978f209a7d3a289",
-    "tools/bdd/tdd_lint.py": "0ea8989d542fae5a7eb8727540b6be4b4d59e7a7cb36d9ce835aeebfe1d68b30",
-    "tools/test_rules.py": "fd5aa9dde825f1bc402c4a422f1b8fc17c25d6101b4ddc3afe451b1a02081881",
+    "tools/bdd/tdd_lint.py": "12e5ad8ba27ba2600dc5935daff5ba0ee9f20af57aa798f0971c78bc51d1c0d1",
+    "tools/test_rules.py": "44bb8bd617377e365e8e605d537aa02196b0fffbe6eb476bfa15ca915a8f3b8f",
     "tools/version_check.py": "260f56776a3dbe589e039be74bf05278da9804c41200e42a5e0bf88f7bb3729f",
     "docs/ENGINEERING_STANDARD.md": "d1221073771cb97b6f2bb36fa4c2161c463f17707b764129794caa37d1da3447"
   }

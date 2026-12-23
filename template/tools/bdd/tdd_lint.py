@@ -59,8 +59,6 @@ SKIP_DIRS = {".git", "node_modules", "venv", ".venv", "__pycache__", "target",
 # --- declaration patterns ---------------------------------------------------
 
 PY_DEF = re.compile(r"^(\s*)(?:async\s+)?def\s+(test_\w+|should_\w+)\s*\(")
-# A body written on the declaration line: `def test_x(): assert ...`
-PY_INLINE_BODY = re.compile(r"\)\s*(?:->[^:]+)?:\s*(\S.*)$")
 RB_DEF = re.compile(r"^(\s*)(?:def\s+(test_\w+)|it\s+['\"](.+?)['\"]\s+do)")
 JS_IT = re.compile(r"""^\s*(?:it|test|specify)(?:\.\w+)?\s*\(\s*(['"`])(.+?)\1""")
 GO_FUNC = re.compile(r"^func\s+(Test\w+)\s*\(")
@@ -149,13 +147,14 @@ def _brace_body(lines, start_idx) -> list:
     return body
 
 
-def _after_arguments(text: str) -> str:
-    """`text` with a leading parenthesised argument list removed, e.g. `(name = "f(x)") void m()` -> ` void m()`."""
-    stripped = re.sub(r"/\*.*?\*/", " ", text).lstrip()  # a comment may hold a stray parenthesis
-    if not stripped.startswith("("):
-        return text
-    depth, quote, escaped = 0, "", False
-    for index, ch in enumerate(stripped):
+def _closing(text: str, start: int) -> int:
+    """Index just past the parenthesis that closes the one at `start`; -1 if it closes on a later line.
+
+    Parentheses inside string literals and block comments do not count.
+    """
+    depth, quote, escaped, index = 0, "", False, start
+    while index < len(text):
+        ch = text[index]
         if quote:
             if escaped:
                 escaped = False  # the character after a backslash is taken literally, a backslash included
@@ -163,6 +162,11 @@ def _after_arguments(text: str) -> str:
                 escaped = True
             elif ch == quote:
                 quote = ""
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            if end < 0:
+                return -1
+            index = end + 1
         elif ch in "\"'":
             quote = ch
         elif ch == "(":
@@ -170,16 +174,64 @@ def _after_arguments(text: str) -> str:
         elif ch == ")":
             depth -= 1
             if depth == 0:
-                return stripped[index + 1:]
-    return ""  # the arguments continue on a later line
+                return index + 1
+        index += 1
+    return -1
 
 
-def _without_signature(body: list) -> list:
-    """Drop the declaration up to its opening brace: a method named `shouldX(` is not an assertion."""
-    if not body:
-        return body
+LEADING_NOISE = re.compile(r"\s*(?:/\*.*?\*/|\])")
+LEADING_ANNOTATION = re.compile(r"\s*@[\w.]+")
+
+
+def _after_annotations(text: str) -> str:
+    """What follows an annotation's arguments, and any further annotations and comments, on its line.
+
+    `(name = "f(x)") /* note */ @Tag("fast") void m() {}` -> `void m() {}`. Empty if the line ends first.
+    """
+    rest = text
+    while True:
+        stripped = rest.lstrip()
+        if stripped.startswith("("):
+            end = _closing(stripped, 0)
+            if end < 0:
+                return ""  # the arguments continue on a later line
+            rest = stripped[end:]
+            continue
+        noise = LEADING_NOISE.match(rest) or LEADING_ANNOTATION.match(rest)
+        if not noise:
+            return stripped
+        rest = rest[noise.end():]
+
+
+def _jvm_body(declaration: str, following: list, name: str) -> list:
+    """The lines of a JVM test's body, given its declaration line and the lines after it.
+
+    The method's own name and parameters are left out: a method named `shouldX(` is not an
+    assertion. A Kotlin expression body (`fun shouldX() = assertFails { ... }`) is kept whole.
+    """
+    at = declaration.find(name)
+    opened = declaration.find("(", at) if at >= 0 else -1
+    end = _closing(declaration, opened) if opened >= 0 else -1
+    after = declaration[end:] if end >= 0 else ""
+    if after.lstrip().startswith("="):
+        expression = after.lstrip()[1:]
+        return _brace_body([expression] + following, 0) if "{" in expression else [expression]
+    body = _brace_body([after] + following, 0)
     head, brace, rest = body[0].partition("{")
     return [rest if brace else ""] + body[1:]
+
+
+def _python_body(lines: list, start: int, indent: int) -> list:
+    """The body of the Python test declared at `lines[start]`, whose signature may span lines."""
+    text, last = lines[start], start
+    opened = text.find("(")
+    while _closing(text, opened) < 0 and last + 1 < len(lines):
+        last += 1
+        text += "\n" + lines[last]
+    end = _closing(text, opened)
+    inline = re.match(r"\s*(?:->[^:\n]+)?:[ \t]*(\S[^\n]*)?", text[end:]) if end >= 0 else None
+    first = [inline.group(1)] if inline and inline.group(1) and not inline.group(1).startswith("#") else []
+    return first + _indented_body(lines, last + 1, indent)
 
 
 def _end_body(lines, start, indent) -> list:
@@ -195,10 +247,7 @@ def extract_tests(path: str, lines: list) -> list:
         for i, line in enumerate(lines):
             m = PY_DEF.match(line)
             if m:
-                indent = len(m.group(1))
-                inline = PY_INLINE_BODY.search(line)
-                first = [inline.group(1)] if inline and not inline.group(1).startswith("#") else []
-                body = first + _indented_body(lines, i + 1, indent)
+                body = _python_body(lines, i, len(m.group(1)))
                 tests.append(TestCase(normalise(m.group(2)), m.group(2), i + 1, body, "python"))
         return tests
 
@@ -235,7 +284,7 @@ def extract_tests(path: str, lines: list) -> list:
             if annotation:
                 pending = True
                 # `@Test public void shouldX() {}`: the method shares the annotation's line.
-                rest = _after_arguments(line[annotation.end():]).lstrip(" ]")
+                rest = _after_annotations(line[annotation.end():])
                 if not JVM_METHOD.match(rest) and not BACKTICK_METHOD.match(rest):
                     continue
                 line = rest
@@ -243,13 +292,13 @@ def extract_tests(path: str, lines: list) -> list:
                 continue
             bt = BACKTICK_METHOD.match(line)
             if bt:
-                body = _without_signature(_brace_body(lines, i))
+                body = _jvm_body(line, lines[i + 1:], bt.group(1))
                 tests.append(TestCase(normalise(bt.group(1)), bt.group(1), i + 1, body, "jvm"))
                 pending = False
                 continue
             m = JVM_METHOD.match(line)
             if m and m.group(1) not in ("if", "for", "while", "switch", "return", "new"):
-                body = _without_signature(_brace_body(lines, i))
+                body = _jvm_body(line, lines[i + 1:], m.group(1))
                 tests.append(TestCase(normalise(m.group(1)), m.group(1), i + 1, body, "jvm"))
                 pending = False
         return tests
@@ -284,6 +333,8 @@ def check_file(path: str, max_lines: int, helper_re: Optional[re.Pattern] = None
         code = re.sub(r"^\s*(#|//).*$", "", body_text, flags=re.MULTILINE)
         # string literals (incl. the test's own name in JS/Ruby declarations) are not code
         code = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'|`[^`\n]*`', '""', code)
+        # With string contents gone, what follows a comment marker is a comment, not code.
+        code = re.sub(r"#.*$" if tc.style in ("python", "ruby") else r"//.*$", "", code, flags=re.MULTILINE)
 
         if not tc.name.startswith("should"):
             add(tc.line, "not-should",
