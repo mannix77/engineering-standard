@@ -10,8 +10,9 @@
 #      (tools/test_rules.py; exceptions are marked on the line with a reason).
 # Bypass in an emergency with: git commit --no-verify
 # The staged versions are checked, not the working tree: that is what the commit will hold.
-# They are compared with the main branch rather than the last commit, so a version raised
-# by mistake in an earlier commit on a branch can still be corrected.
+# They are compared with where this branch left the main branch rather than with the last
+# commit, so a version raised by mistake in an earlier commit on a branch can still be
+# corrected, and a branch that is merely behind main is not refused.
 base=""
 for ref in origin/HEAD origin/main origin/master main master HEAD; do
     if git rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then base=$ref; break; fi
