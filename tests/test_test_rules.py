@@ -77,3 +77,42 @@ def test_should_fail_loudly_on_a_file_it_cannot_parse(tmp_path):
     target.write_text("def test_x(:\n")
     result = subprocess.run([sys.executable, str(LINTER), str(tmp_path)], capture_output=True, text=True, timeout=30)
     assert (result.returncode, "cannot check" in result.stderr and "test_broken.py" in result.stderr) == (2, True)
+
+
+@pytest.mark.parametrize("source", [
+    'def test_x():\n    assert time.strftime("%Y", time.gmtime(0)) == "1970"\n',
+    "def test_x():\n    assert time.gmtime(86400).tm_mday == 2\n",
+])
+def test_should_accept_a_conversion_of_a_fixed_time(tmp_path, source):
+    assert findings(tmp_path, source) == (0, [])
+
+
+@pytest.mark.parametrize("source, rule", [
+    ("from time import sleep\n\ndef test_x():\n    sleep(1)\n", "sleep"),
+    ("import time as t\n\ndef test_x():\n    stamp = t.time()\n", "wall-clock"),
+    ("from datetime import datetime as dt\n\ndef test_x():\n    stamp = dt.now()\n", "wall-clock"),
+    ("from time import time as now\n\ndef test_x():\n    stamp = now()\n", "wall-clock"),
+])
+def test_should_flag_a_clock_read_or_sleep_reached_through_an_import_alias(tmp_path, source, rule):
+    assert findings(tmp_path, source) == (1, [(4, rule)])
+
+
+@pytest.mark.parametrize("call", ["time.gmtime()", 'time.strftime("%Y")', "time.localtime(0)"])
+def test_should_flag_a_conversion_that_still_depends_on_the_machine(tmp_path, call):
+    assert findings(tmp_path, f"def test_x():\n    stamp = {call}\n") == (1, [(2, "wall-clock")])
+
+
+def test_should_fail_when_a_path_it_was_given_does_not_exist(tmp_path):
+    result = subprocess.run([sys.executable, str(LINTER), str(tmp_path / "no-such-folder")],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 2
+
+
+def test_should_not_take_a_local_module_for_the_standard_one(tmp_path):
+    assert findings(tmp_path, "from .time import sleep\n\ndef test_x():\n    sleep(1)\n") == (0, [])
+
+
+@pytest.mark.parametrize("call", ["time.gmtime(None)", 'time.strftime("%Y", None)', "time.gmtime(secs=None)",
+                                  "time.gmtime(*())", 'time.strftime("%Y", *())', "time.gmtime(stamp)"])
+def test_should_flag_a_conversion_given_no_time_to_convert(tmp_path, call):
+    assert findings(tmp_path, f"def test_x():\n    stamp = {call}\n") == (1, [(2, "wall-clock")])
