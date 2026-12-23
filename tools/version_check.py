@@ -7,7 +7,8 @@
 
 The check fails when a version is missing or malformed, when COMPONENTS names something that is
 not a directory inside the repository or names it twice and, with --base, when a version is lower
-than it is on that commit. Blank lines and lines starting with # in COMPONENTS are ignored.
+than it was where the current work left that commit (their merge base, so a branch that is merely
+behind is not refused). A component that is a submodule is read from its own checkout. Blank lines and lines starting with # in COMPONENTS are ignored.
 No third-party dependencies.
 
 Usage:
@@ -37,22 +38,52 @@ def git_show(root: Path, spec: str):
     return shown.stdout if shown.returncode == 0 else None
 
 
+def on_disk(root: Path, name: str):
+    return (root / name).read_text() if (root / name).is_file() else None
+
+
+def is_submodule(root: Path, directory: str) -> bool:
+    """Whether the index holds `directory` as another repository, whose files it therefore does not list."""
+    entry = subprocess.run(["git", "ls-files", "-s", "--", directory], cwd=root, capture_output=True, text=True,
+                           timeout=30)
+    return entry.stdout.startswith("160000 ")
+
+
 def reader(root: Path, staged: bool):
     """A function giving the text of a file by name, or None if it does not exist."""
-    if staged:
-        return lambda name: git_show(root, f":{name}")
-    return lambda name: (root / name).read_text() if (root / name).is_file() else None
+    if not staged:
+        return lambda name: on_disk(root, name)
+
+    def read_staged(name: str):
+        parent = name.rpartition("/")[0]
+        if parent and is_submodule(root, parent):
+            return on_disk(root, name)
+        return git_show(root, f":{name}")
+    return read_staged
 
 
-def components(listing: str | None) -> tuple:
+def fork_point(root: Path, base: str) -> str:
+    """The commit where the current work left `base`; `base` itself if they share no history."""
+    merged = subprocess.run(["git", "merge-base", "HEAD", base], cwd=root, capture_output=True, text=True, timeout=30)
+    return merged.stdout.strip() if merged.returncode == 0 and merged.stdout.strip() else base
+
+
+def inside(root: Path, name: str) -> bool:
+    """Whether `name`, with any links followed, is still inside the repository."""
+    home = root.resolve()
+    return home in (root / name).resolve().parents
+
+
+def components(root: Path, listing: str | None) -> tuple:
     """(component directories, problems) from the text of COMPONENTS."""
     names, problems = [], []
     for number, line in enumerate((listing or "").splitlines(), 1):
-        name = line.strip().rstrip("/")
-        if not name or name.startswith("#"):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
             continue
+        name = entry.rstrip("/") or entry
         parts = name.split("/")
-        if name.startswith("/") or any(part in ("", ".", "..") for part in parts):
+        if name.startswith("/") or any(part in ("", ".", "..") for part in parts) or not inside(root, name):
             problems.append(f"COMPONENTS:{number}: {name!r} is not a directory inside the repository")
         elif name in names:
             problems.append(f"COMPONENTS:{number}: {name!r} is listed twice")
@@ -64,7 +95,11 @@ def components(listing: str | None) -> tuple:
 def check(root: Path, base: str | None, staged: bool = False) -> tuple:
     """(problems, report lines) for the repository at `root`."""
     read = reader(root, staged)
-    names, problems = components(read("COMPONENTS"))
+    start = fork_point(root, base) if base else None
+    listing = read("COMPONENTS")
+    names, problems = components(root, listing)
+    if listing is None and staged and (root / "COMPONENTS").is_file():
+        problems.append("COMPONENTS: not staged; run: git add COMPONENTS")
     report = []
     for label, name, owner in [("repository", "VERSION", "the repository")] + [
             (c, f"{c}/VERSION", f"the component '{c}'") for c in names]:
@@ -80,7 +115,7 @@ def check(root: Path, base: str | None, staged: bool = False) -> tuple:
         if version is None:
             problems.append(f"{name}: {text!r} is not MAJOR.MINOR.PATCH")
             continue
-        before = parse(git_show(root, f"{base}:{name}") or "") if base else None
+        before = parse(git_show(root, f"{start}:{name}") or "") if start else None
         if before is not None and version < before:
             problems.append(f"{name}: {text} is lower than {'.'.join(map(str, before))} on {base}")
             continue
