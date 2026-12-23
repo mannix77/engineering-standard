@@ -120,8 +120,9 @@ version exists, is well formed and has not gone down. Everything else here needs
 3. **The version rises in the pull request that changes what the thing does**: the major number
    for a change that breaks its users, the minor for new behaviour, the patch for a fix. A change
    to documentation or tests alone needs no new version.
-4. **A version never goes down and is never used twice.** The check refuses a commit or a
-   pull request whose version is lower than the main branch's.
+4. **A version never goes down and is never used twice.** The check refuses a commit whose
+   version is lower than it was where the branch left the main branch, and a pull request whose
+   version is lower than the target branch's.
 5. **`VERSION` is the source of truth.** A package manifest, image tag or build setting that also
    carries the version reads it from `VERSION` or is kept equal to it.
 6. **A release is tagged with its version**: `v1.4.0` for the repository, and the component's

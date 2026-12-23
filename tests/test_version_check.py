@@ -51,11 +51,32 @@ def test_should_skip_comments_in_the_component_list(tmp_path):
     assert checked(tmp_path) == (0, ["repository 1.0.0", "services/billing 0.3.0"])
 
 
-@pytest.mark.parametrize("line", [".", "..", "../elsewhere", "/srv/billing", "billing/../.."])
+@pytest.mark.parametrize("line", [".", "..", "../elsewhere", "/srv/billing", "billing/../..", "/", "//"])
 def test_should_refuse_a_component_outside_the_repository(tmp_path, line):
     (tmp_path / "VERSION").write_text("1.0.0\n")
     (tmp_path / "COMPONENTS").write_text(line + "\n")
     assert checked(tmp_path) == (1, [f"COMPONENTS:1: {line!r} is not a directory inside the repository"])
+
+
+def test_should_refuse_a_component_that_links_outside_the_repository(tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "VERSION").write_text("1.0.0\n")
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "VERSION").write_text("1.0.0\n")
+    (root / "COMPONENTS").write_text("billing\n")
+    (root / "billing").symlink_to(outside, target_is_directory=True)
+    assert checked(root) == (1, ["COMPONENTS:1: 'billing' is not a directory inside the repository"])
+
+
+def test_should_accept_a_component_that_links_inside_the_repository(tmp_path):
+    (tmp_path / "VERSION").write_text("1.0.0\n")
+    (tmp_path / "COMPONENTS").write_text("billing\n")
+    (tmp_path / "services").mkdir()
+    (tmp_path / "services" / "VERSION").write_text("0.3.0\n")
+    (tmp_path / "billing").symlink_to(tmp_path / "services", target_is_directory=True)
+    assert checked(tmp_path) == (0, ["repository 1.0.0", "billing 0.3.0"])
 
 
 def test_should_refuse_a_component_listed_twice(tmp_path):
@@ -127,6 +148,45 @@ def test_should_say_a_component_version_on_disk_is_not_staged(committed):
     (committed / "worker" / "VERSION").write_text("0.0.1\n")
     git(committed, "add", "COMPONENTS")
     assert checked(committed, "--staged") == (1, ["worker/VERSION: not staged; run: git add worker/VERSION"])
+
+
+def test_should_say_a_component_list_on_disk_is_not_staged(committed):
+    (committed / "COMPONENTS").write_text("worker\n")
+    (committed / "worker").mkdir()
+    (committed / "worker" / "VERSION").write_text("bad\n")
+    assert checked(committed, "--staged") == (1, ["COMPONENTS: not staged; run: git add COMPONENTS"])
+
+
+def test_should_read_the_version_of_a_component_that_is_its_own_repository(committed):
+    worker = committed / "worker"
+    worker.mkdir()
+    git(worker, "init", "-q", "-b", "main")
+    (worker / "VERSION").write_text("1.0.0\n")
+    git(worker, "add", "-A")
+    git(worker, "commit", "-q", "-m", "Worker")
+    (committed / "COMPONENTS").write_text("worker\n")
+    git(committed, "-c", "advice.addEmbeddedRepo=false", "add", "-A")
+    assert checked(committed, "--staged") == (0, ["repository 1.4.1", "worker 1.0.0"])
+
+
+@pytest.fixture
+def behind(committed):
+    """A branch at 1.4.1 whose main branch has since moved on to 2.0.0."""
+    git(committed, "checkout", "-q", "-b", "feature")
+    git(committed, "checkout", "-q", "main")
+    (committed / "VERSION").write_text("2.0.0\n")
+    git(committed, "commit", "-q", "-a", "-m", "Main moves on")
+    git(committed, "checkout", "-q", "feature")
+    return committed
+
+
+def test_should_accept_a_branch_that_is_behind_a_base_whose_version_rose(behind):
+    assert checked(behind, "--staged", "--base", "main") == (0, ["repository 1.4.1"])
+
+
+def test_should_refuse_a_version_lower_than_where_the_branch_left_the_base(behind):
+    (behind / "VERSION").write_text("1.4.0\n")
+    assert checked(behind, "--base", "main") == (1, ["VERSION: 1.4.0 is lower than 1.4.1 on main"])
 
 
 def test_should_refuse_a_base_that_is_not_a_commit(committed):
