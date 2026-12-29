@@ -34,11 +34,11 @@ import re
 import sys
 from dataclasses import dataclass, field
 
-STORY_RE = re.compile(r"^#\s*Story\s*:\s*(.+)$", re.IGNORECASE)
-RULE_RE = re.compile(r"^##\s*Rule\s*:\s*(.+)$", re.IGNORECASE)
+STORY_RE = re.compile(r"^#\s*Story\s*:(.*)$", re.IGNORECASE)
+RULE_RE = re.compile(r"^##\s*Rule\s*:(.*)$", re.IGNORECASE)
 QUESTIONS_RE = re.compile(r"^##\s*Questions\s*$", re.IGNORECASE)
-EXAMPLE_RE = re.compile(r"^[-*]\s*Example\s*:\s*(.+)$", re.IGNORECASE)
-PART_RE = re.compile(r"^\s+[-*]\s*(Context|Action|Outcome)\s*:\s*(.+)$", re.IGNORECASE)
+EXAMPLE_RE = re.compile(r"^[-*]\s*Example\s*:(.*)$", re.IGNORECASE)
+PART_RE = re.compile(r"^\s+[-*]\s*(Context|Action|Outcome)\s*:(.*)$", re.IGNORECASE)
 BULLET_RE = re.compile(r"^[-*]\s+(.+)$")
 
 TEMPLATE = """# Story: In order to {benefit}, as a {actor}, I want {capability}
@@ -138,7 +138,8 @@ def parse_map(path: str) -> ExampleMap:
                 continue
             m = PART_RE.match(line)
             if m and example is not None:
-                getattr(example, m.group(1).lower()).append(m.group(2).strip())
+                if m.group(2).strip():  # a part with nothing after the colon is a missing part
+                    getattr(example, m.group(1).lower()).append(m.group(2).strip())
                 continue
             m = BULLET_RE.match(line)
             if m and in_questions:
@@ -165,6 +166,8 @@ def check_map(path: str) -> int:
         add(1, "error", "No `## Rule:` headings. Rules are the requirement; examples only illustrate them.")
 
     for rule in emap.rules:
+        if not rule.text:
+            add(rule.line, "error", "Rule has no text. Say what the rule is.")
         if PLACEHOLDER_RE.search(rule.text):
             add(rule.line, "warn", f"Rule still contains placeholders: '{rule.text[:60]}'")
         if not rule.examples:
@@ -175,6 +178,8 @@ def check_map(path: str) -> int:
                 f"Rule '{rule.text[:60]}' has one example. Is there a counter-example "
                 "(the other side of the boundary)?")
         for ex in rule.examples:
+            if not ex.title:
+                add(ex.line, "error", "Example has no title. Name it: 'The one where ...'.")
             missing = [p for p in ("context", "action", "outcome") if not getattr(ex, p)]
             # a fully-implicit context is legitimate (Formulation 4.11); action/outcome are not
             missing = [m for m in missing if m != "context"]

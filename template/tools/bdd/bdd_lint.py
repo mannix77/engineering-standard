@@ -149,6 +149,7 @@ class Scenario:
     steps: list = field(default_factory=list)
     examples: list = field(default_factory=list)   # list of dicts: {line, header, rows}
     rule: Optional[str] = None
+    inherited: list = field(default_factory=list)   # tags on the Feature and the Rule it sits under
 
 
 @dataclass
@@ -178,6 +179,7 @@ def parse_feature(path: str, text: str):
     stats = {"comments": 0, "backgrounds": []}
 
     pending_tags: list[str] = []
+    rule_tags: list[str] = []
     current: Optional[Scenario] = None
     current_step: Optional[Step] = None
     current_examples: Optional[dict] = None
@@ -241,6 +243,7 @@ def parse_feature(path: str, text: str):
             if keyword == "Rule":
                 current_rule = name
                 current_examples = None
+                rule_tags = pending_tags[:]
                 pending_tags = []
                 seen_block = True
                 # record the rule position so we can report unillustrated rules
@@ -267,7 +270,8 @@ def parse_feature(path: str, text: str):
 
             # Scenario / Scenario Outline / Example
             kw = "Scenario Outline" if keyword in ("Scenario Outline", "Scenario Template") else "Scenario"
-            current = Scenario(keyword=kw, name=name, line=idx, tags=pending_tags[:], rule=current_rule)
+            current = Scenario(keyword=kw, name=name, line=idx, tags=pending_tags[:], rule=current_rule,
+                               inherited=list(feature.get("tags") or []) + rule_tags)
             scenarios.append(current)
             pending_tags = []
             in_background = False
@@ -357,6 +361,8 @@ def check_file(path: str, max_steps: int) -> list[Finding]:
             add(bg.line, "background-misuse",
                 f"Background has {len(bg.steps)} steps. Keep it to shared, essential context "
                 "or readers will skip it.")
+        for step in bg.steps:  # a background step is read with every scenario: the same wording rules apply
+            _check_step(bg, step, add)
 
     # ---- journeys belong in their own feature files (Formulation 5.6)
     def _is_journey(s):
@@ -382,8 +388,10 @@ def _check_scenario(sc: Scenario, add, max_steps: int) -> None:
     thens = [s for s in sc.steps if s.effective == "Then"]
     explicit_when = [s for s in sc.steps if s.keyword == "When"]
 
-    is_journey = any(t.lower() in ("@journey", "@e2e", "@smoke") for t in sc.tags)
-    is_manual = any(t.lower() == "@manual" for t in sc.tags)
+    # A tag on the Feature or the Rule applies to every scenario under it.
+    applicable = [t.lower() for t in sc.tags + sc.inherited]
+    is_journey = any(t in ("@journey", "@e2e", "@smoke") for t in applicable)
+    is_manual = "@manual" in applicable
     star_only = bool(sc.steps) and all(s.keyword == "*" for s in sc.steps)
 
     # name (journeys are named after flows, not rules - only require a name)
@@ -450,16 +458,17 @@ def _check_scenario(sc: Scenario, add, max_steps: int) -> None:
     for step in sc.steps:
         _check_step(sc, step, add)
 
-    # examples tables
-    for ex in sc.examples:
-        _check_examples(sc, ex, add)
+    # examples tables: an outline earns its keep by its rows in all, however many tables hold them
+    total_rows = sum(len(ex.get("rows") or []) for ex in sc.examples)
+    for number, ex in enumerate(sc.examples):
+        _check_examples(sc, ex, add, total_rows, first=number == 0)
 
 
 def _check_step(sc: Scenario, step: Step, add) -> None:
     text = step.text
     lowered = f" {text.lower()} "
 
-    if re.search(r"\bor\b", text, re.IGNORECASE) and not re.search(r"\border\b", text, re.IGNORECASE):
+    if re.search(r"\bor\b", text, re.IGNORECASE):
         add(step.line, "or-conjunction",
             "'or' makes the example non-deterministic. Split into one scenario per branch.", text)
 
@@ -508,16 +517,16 @@ def _check_step(sc: Scenario, step: Step, add) -> None:
         _check_alignment([(line, raw) for line, _cells, raw in step.table], add)
 
 
-def _check_examples(sc: Scenario, ex: dict, add) -> None:
+def _check_examples(sc: Scenario, ex: dict, add, total_rows: int, first: bool) -> None:
     header = ex.get("header") or []
     rows = ex.get("rows") or []
 
     if len(rows) > 6:
         add(ex["line"], "large-examples-table",
             f"{len(rows)} example rows. Keep only the rows that reveal something; the rest belong in unit tests.")
-    elif len(rows) < 2 and sc.keyword == "Scenario Outline":
+    elif total_rows < 2 and first and sc.keyword == "Scenario Outline":
         add(ex["line"], "pointless-outline",
-            f"Outline with {len(rows)} example row(s). The indirection of <placeholders> "
+            f"Outline with {total_rows} example row(s). The indirection of <placeholders> "
             "is not earning its keep - write it as a plain scenario.")
 
     if header and not any(DESCRIPTION_COLUMN_RE.match(h) for h in header):
@@ -560,7 +569,7 @@ def collect_files(paths: Iterable[str]) -> list[str]:
         elif os.path.isfile(p):
             found.append(p)
         else:
-            print(f"bdd-lint: no such path: {p}", file=sys.stderr)
+            raise FileNotFoundError(p)  # a path that was asked for and is not there is a hole in the gate
     return found
 
 
@@ -624,7 +633,11 @@ def main(argv=None) -> int:
         return 0
 
     paths = args.paths or ["."]
-    files = collect_files(paths)
+    try:
+        files = collect_files(paths)
+    except FileNotFoundError as exc:
+        print(f"bdd-lint: no such path: {exc}", file=sys.stderr)
+        return 2
     if not files:
         print("bdd-lint: no .feature files found", file=sys.stderr)
         return 2
@@ -640,8 +653,10 @@ def main(argv=None) -> int:
     for path in files:
         try:
             findings.extend(check_file(path, args.max_steps))
-        except Exception as exc:  # a broken file should not stop the run
+        except Exception as exc:
+            # A file that could not be checked must not be reported as clean.
             print(f"bdd-lint: could not read {path}: {exc}", file=sys.stderr)
+            return 2
 
     if only:
         findings = [f for f in findings if f.rule in only]

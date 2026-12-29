@@ -65,16 +65,6 @@ def matches(name: str, pattern: str) -> bool:
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
-def own_nodes(scope: ast.AST):
-    """Every node inside `scope`, without going into the functions it defines."""
-    pending = list(ast.iter_child_nodes(scope))[::-1]
-    while pending:
-        node = pending.pop()  # in source order, so a later import of a name replaces an earlier one
-        yield node
-        if not isinstance(node, FUNCTIONS):
-            pending.extend(list(ast.iter_child_nodes(node))[::-1])
-
-
 def imported_names(scope: ast.AST) -> dict:
     """Local name -> the dotted name it was imported as, for imports made directly in `scope`."""
     names = {}
@@ -112,6 +102,31 @@ def calls_with_names(tree: ast.AST):
                 yield from visit(node, names)
 
     yield from visit(tree, {})
+
+
+def own_nodes(scope: ast.AST):
+    """Every node that runs in `scope`: its own, without the bodies of the functions it defines.
+
+    A function's decorators, default values and annotations are evaluated where the function is
+    defined, so they belong to the scope around it; only its body is its own.
+    """
+    if isinstance(scope, ast.Lambda):
+        pending = [scope.body]
+    elif isinstance(scope, FUNCTIONS):
+        pending = list(scope.body)[::-1]
+    else:
+        pending = list(ast.iter_child_nodes(scope))[::-1]
+    while pending:
+        node = pending.pop()  # in source order, so a later import of a name replaces an earlier one
+        yield node
+        if isinstance(node, ast.Lambda):
+            pending.extend(list(ast.iter_child_nodes(node.args))[::-1])
+        elif isinstance(node, FUNCTIONS):
+            outside = [*node.decorator_list, node.args] + ([node.returns] if node.returns else [])
+            pending.extend(outside[::-1])
+        else:
+            pending.extend(list(ast.iter_child_nodes(node))[::-1])
+
 
 
 def fixed_conversion(name: str, call: ast.Call, real) -> bool:
