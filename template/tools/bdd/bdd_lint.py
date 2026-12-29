@@ -366,7 +366,7 @@ def check_file(path: str, max_steps: int) -> list[Finding]:
 
     # ---- journeys belong in their own feature files (Formulation 5.6)
     def _is_journey(s):
-        return (any(t.lower() in ("@journey", "@e2e", "@smoke") for t in s.tags)
+        return (any(t.lower() in ("@journey", "@e2e", "@smoke") for t in s.tags + s.inherited)
                 or (bool(s.steps) and all(st.keyword == "*" for st in s.steps)))
 
     journeys = [s for s in scenarios if _is_journey(s)]

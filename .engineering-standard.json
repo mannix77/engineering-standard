@@ -17,7 +17,7 @@
     "scripts/ai-attribution/setup.sh": "ccbcc6b39e54f321cf3bd844855648476841a6d887fec6586a4c27fca9c373ed",
     "scripts/ai-attribution/trailer-block.sh": "9ab6685ee17f7547d8fe89e662aaba9f369bb12c5049c4ceac227555f1cc92bd",
     "scripts/ai-attribution/upload-transcript.sh": "5e97e6e8e17523dc7ea8ec10633dcd81ee5e87f71df66a4c6b42576f04de2c05",
-    "tools/bdd/bdd_lint.py": "34cfce883fe110eca60351a0b66f921078d8bab7248767ed07cad44b1e1f6f73",
+    "tools/bdd/bdd_lint.py": "91aac220f456de48054081d88cd0d160faba949eae043ae8edde05c84f051d0b",
     "tools/bdd/check_specs.py": "c6db883d906ef1f332ae300f57f2646caeac9f7f9e3aa41036fc01cf40e9a154",
     "tools/bdd/example_map.py": "10d4eca54afcf05c0b8687006556c0f59cb60040cc3439eb32010f6ac8db7eac",
     "tools/bdd/tdd_lint.py": "7aaa2531eb810b763198589fb50f1e5f19a9ee0ce10d4c4f5b49d5e083e87b6f",

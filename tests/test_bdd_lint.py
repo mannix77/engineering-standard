@@ -59,7 +59,8 @@ def test_should_count_the_rows_of_every_examples_table_of_an_outline(tmp_path):
             "    Given a member has <points> points\n    When the member pays with points\n    Then the order is <outcome>\n\n"
             "    Examples: enough\n      | description   | points | outcome   |\n      | exactly enough | 100    | confirmed |\n\n"
             "    Examples: too few\n      | description | points | outcome  |\n      | one short   | 99     | refused  |\n")
-    assert "pointless-outline" not in lint(feature(tmp_path, text))[1]
+    code, rules = lint(feature(tmp_path, text))
+    assert (code, "pointless-outline" in rules) == (0, False)
 
 
 def test_should_still_flag_an_outline_with_a_single_row_in_all(tmp_path):
@@ -74,7 +75,8 @@ def test_should_still_flag_an_outline_with_a_single_row_in_all(tmp_path):
                                     "    Scenario: Reviewer reads the release notes\n"])
 def test_should_apply_a_tag_on_the_feature_or_rule_to_the_scenarios_under_it(tmp_path, tagged):
     text = tagged + "    Given a release candidate\n    Then the notes describe every change\n"
-    assert "missing-action" not in lint(feature(tmp_path, text))[1]
+    code, rules = lint(feature(tmp_path, text))
+    assert (code, "missing-action" in rules) == (0, False)
 
 
 def test_should_fail_when_a_path_it_was_given_does_not_exist(tmp_path):
@@ -107,3 +109,11 @@ def test_should_treat_a_blank_part_of_an_example_as_missing(tmp_path):
             "  - Action:   \n  - Outcome: the order is confirmed\n")
     code, output = check_map(tmp_path, text)
     assert (code, "is missing: action" in output) == (1, True)
+
+
+def test_should_flag_journeys_mixed_with_examples_when_the_tag_sits_on_a_rule(tmp_path):
+    text = ("Feature: Paying with points\n\n  @journey\n  Rule: A member can pay end to end\n\n"
+            "    Scenario: Member earns then spends points\n      Given a new member\n      When the member shops twice\n"
+            "      Then the second order is paid with points\n\n  Rule: Points pay for an order\n" + SCENARIO)
+    code, rules = lint(feature(tmp_path, text))
+    assert (code, "journey-mixed" in rules) == (0, True)
