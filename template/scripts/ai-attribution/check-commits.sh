@@ -2,15 +2,29 @@
 # Verify every commit in a range carries AI-attribution trailers.
 # Shared by the PR status check and the post-merge audit workflow.
 # Usage: check-commits.sh <base-ref> [<head-ref>]
+#        check-commits.sh --root [<head-ref>]     every commit reachable from head
 set -euo pipefail
 
 BASE=$1
 HEAD=${2:-HEAD}
 fail=0
 
+# Listed up front, so a range git cannot read stops the check here. Inside the
+# `for` below a failed rev-list would yield no commits and the check would
+# report that all of them passed.
+if [ "$BASE" = "--root" ]; then
+  RANGE=$HEAD
+else
+  RANGE="$BASE..$HEAD"
+fi
+if ! COMMITS=$(git rev-list --no-merges "$RANGE"); then
+  echo "::error::cannot list commits in $RANGE — nothing was checked"
+  exit 2
+fi
+
 TRAILER_BLOCK="$(dirname "$0")/trailer-block.sh"
 
-for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
+for sha in $COMMITS; do
   # Bot-authored commits (e.g. scheduled report pushes) are exempt.
   author=$(git log -1 --format='%an <%ae>' "$sha")
   case "$author" in *"[bot]"*) continue ;; esac
@@ -55,8 +69,8 @@ for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
   # "unknown" is what the git hook used to stamp when the SessionStart hook had
   # not recorded a model id. It is non-blank, so the presence checks below pass
   # while the commit declares nothing. Reject it explicitly.
-  if grep -qiE '^AI-Model:[[:space:]]*(unknown|none|n/a|tbd)[[:space:]]*$' <<<"$msg"; then
-    echo "::error::commit $sha declares a placeholder AI-Model — amend with the real model id (see docs/AI_ATTRIBUTION.md)"
+  if grep -qiE '^AI-(Model|Session|Transcript):[[:space:]]*(unknown|none|n/a|tbd|todo)[[:space:]]*$' <<<"$msg"; then
+    echo "::error::commit $sha declares a placeholder AI-attribution value — amend with the real one (see docs/AI_ATTRIBUTION.md)"
     fail=1
     continue
   fi
@@ -72,6 +86,6 @@ for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
 done
 
 if [ "$fail" -eq 0 ]; then
-  echo "All commits in $BASE..$HEAD carry AI attribution."
+  echo "All commits in $RANGE carry AI attribution."
 fi
 exit $fail

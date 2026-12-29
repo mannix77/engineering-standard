@@ -11,10 +11,22 @@ SOURCE=${2:-}
 # Merge commits are exempt; the content commits carry the trailers.
 [ "$SOURCE" = "merge" ] && exit 0
 
-has_trailer() { grep -qE "^$1:" "$MSG_FILE"; }
+# The message without git's comment lines.
+content() { grep -vE '^#' "$MSG_FILE" || true; }
 
-# Already attributed (amend, reword, cherry-pick) — leave untouched.
-if has_trailer "AI-Model" || has_trailer "AI-Assisted"; then
+# Nothing typed yet (`git commit` about to open the editor, or an editor closed
+# without a message). Adding trailers here would make the message non-empty, and
+# git would no longer abandon the commit. The commit-msg hook stamps it once
+# there is a message.
+if [ -z "$(content | tr -d '[:space:]')" ]; then
+  exit 0
+fi
+
+# Already attributed (amend, reword, cherry-pick) — leave untouched. Only the
+# last paragraph counts: a message that merely quotes the trailer format in its
+# body is not attributed.
+last_paragraph() { content | awk 'BEGIN { RS = ""; ORS = "" } { block = $0 "\n" } END { printf "%s", block }'; }
+if last_paragraph | grep -qE '^(AI-Model|AI-Assisted):'; then
   exit 0
 fi
 

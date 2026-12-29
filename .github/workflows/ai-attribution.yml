@@ -60,7 +60,7 @@ jobs:
           # Non-blank but meaningless — passes the presence checks above.
           # `if`, not `&&`: GitHub runs this with `bash -e`, where a bare
           # AND-list whose grep finds nothing would abort the step.
-          if grep -qiE '^AI-Model:[[:space:]]*(unknown|none|n/a|tbd)[[:space:]]*$' <<<"$BLOCK"; then
+          if grep -qiE '^AI-(Model|Session|Transcript):[[:space:]]*(unknown|none|n/a|tbd|todo)[[:space:]]*$' <<<"$BLOCK"; then
             ok=0
           fi
           if [ "$ok" -ne 1 ]; then

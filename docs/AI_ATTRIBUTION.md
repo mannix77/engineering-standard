@@ -35,7 +35,8 @@ the PR body.
 
 | Piece | Role |
 |---|---|
-| `.githooks/prepare-commit-msg` | Appends the trailers on every commit. Detects Claude via the `CLAUDECODE` / `CLAUDE_CODE_SESSION_ID` env vars Claude Code exports to Bash commands. |
+| `.githooks/prepare-commit-msg` | Appends the trailers on every commit. Detects Claude via the `CLAUDECODE` / `CLAUDE_CODE_SESSION_ID` env vars Claude Code exports to Bash commands. Leaves an empty message empty, so closing the editor without typing still abandons the commit. |
+| `.githooks/commit-msg` | Runs the same step once the editor has closed, so a message typed there is attributed too. |
 | `.claude/hooks/session_start.py` | SessionStart is the only hook that receives the model id; it writes model + transcript path to `~/.claude/ai-attribution/<session>.env` for the git hook to read. |
 | `.claude/hooks/session_end.py` | Archives the transcript when the session ends. |
 | `.claude/hooks/post_bash_upload.py` | Also archives right after any `git commit`, so crashed sessions still leave a copy. |
@@ -178,8 +179,9 @@ cannot recognise a trailer block that GitHub has already line-wrapped.
   session's starting model; the transcript remains the source of truth.
 - `CLAUDECODE` / `CLAUDE_CODE_SESSION_ID` are exported by current Claude Code
   versions (verified on 2.1.206) but are not formally documented; if absent,
-  commits fall back to `AI-Assisted: none` and the CI check still forces a
-  human correction.
+  commits fall back to `AI-Assisted: none`. The checks accept that line, so
+  nothing flags the commit: the session's commits then read as human-only until
+  someone notices and amends them.
 
 ## Scaling this to an org
 

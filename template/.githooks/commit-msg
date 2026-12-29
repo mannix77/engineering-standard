@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Runs after the editor closes. A message typed in the editor was empty when
+# prepare-commit-msg ran, so it is attributed here; one that is already
+# attributed, or still empty, is left alone by the same rules.
+set -euo pipefail
+exec bash "$(dirname "$0")/prepare-commit-msg" "$1" commit-msg
