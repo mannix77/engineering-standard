@@ -129,3 +129,29 @@ def test_should_pass_the_audit_when_every_pushed_commit_is_attributed(repo):
     first = run(["git", "rev-parse", "HEAD"], *repo).stdout.strip()
     commit(repo, "Second\n\n" + REAL)
     assert audit(repo, first) == 0
+
+
+def test_should_leave_a_merge_commit_alone_after_the_editor_closes(repo):
+    path, env = repo
+    commit(repo, "First\n\n" + REAL)
+    head = run(["git", "rev-parse", "HEAD"], path, env).stdout.strip()
+    (path / ".git" / "MERGE_HEAD").write_text(head + "\n")
+    assert stamped(repo, "Merge branch 'feature'\n", "commit-msg") == "Merge branch 'feature'\n"
+
+
+def test_should_know_an_empty_message_whatever_the_comment_character(repo):
+    path, env = repo
+    run(["git", "config", "core.commentChar", ";"], path, env)
+    template = "\n; Please enter the commit message for your changes.\n"
+    assert stamped(repo, template) == template
+
+
+def test_should_keep_a_message_line_that_starts_with_a_hash_when_comments_use_another_character(repo):
+    path, env = repo
+    run(["git", "config", "core.commentChar", ";"], path, env)
+    assert attribution_in(stamped(repo, "#123 fix the parser\n")) == REAL.splitlines()
+
+
+def test_should_keep_a_compact_no_assistance_line_apart_from_an_empty_field(repo):
+    block = trailer_block(repo, "Subject\n\nAI-Transcript:\nAI-Assisted:none\n")
+    assert block.splitlines() == ["AI-Transcript:", "AI-Assisted:none"]

@@ -11,8 +11,9 @@ SOURCE=${2:-}
 # Merge commits are exempt; the content commits carry the trailers.
 [ "$SOURCE" = "merge" ] && exit 0
 
-# The message without git's comment lines.
-content() { grep -vE '^#' "$MSG_FILE" || true; }
+# The message without git's comment lines. git does the stripping, so the
+# comment character configured for this repository is the one that counts.
+content() { git stripspace --strip-comments < "$MSG_FILE"; }
 
 # Nothing typed yet (`git commit` about to open the editor, or an editor closed
 # without a message). Adding trailers here would make the message non-empty, and

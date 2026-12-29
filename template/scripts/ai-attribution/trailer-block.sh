@@ -50,7 +50,7 @@ unwrap_trailers() {
     function flush() { if (held != "") { print held; held = "" } }
     {
       if (held != "") {
-        if ($0 ~ /^[^[:space:]]/ && $0 !~ /^[A-Za-z][A-Za-z0-9-]*:([[:space:]]|$)/ && $0 !~ /^#/ && $0 !~ /^</) {
+        if ($0 ~ /^[^[:space:]]/ && $0 !~ /^AI-/ && $0 !~ /^[A-Za-z][A-Za-z0-9-]*:([[:space:]]|$)/ && $0 !~ /^#/ && $0 !~ /^</) {
           print held " " $0; held = ""; next
         }
         flush()
