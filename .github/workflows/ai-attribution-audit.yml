@@ -21,11 +21,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
-            bash scripts/ai-attribution/check-commits.sh "$BEFORE" HEAD
-          else
-            bash scripts/ai-attribution/check-commits.sh "HEAD~1" HEAD
-          fi
+          bash scripts/ai-attribution/audit-range.sh "$BEFORE"
 
       - name: Open issue on violation
         if: failure()

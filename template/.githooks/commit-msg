@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs after the editor closes. A message typed in the editor was empty when
+# prepare-commit-msg ran, so it is attributed here; one that is already
+# attributed, or still empty, is left alone by the same rules.
+set -euo pipefail
+
+# Merge commits are exempt, as in prepare-commit-msg. This hook is not told what
+# kind of commit it is, so it looks for a merge in progress.
+if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  exit 0
+fi
+
+exec bash "$(dirname "$0")/prepare-commit-msg" "$1" commit-msg

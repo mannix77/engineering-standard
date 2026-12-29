@@ -43,14 +43,14 @@ select_block() {
 # AI-Transcript line is ~109 characters, so it wraps essentially every time.
 #
 # Only a plausible continuation is joined: a non-blank line that does not itself
-# start a trailer, a comment, or an HTML comment. That keeps a genuinely empty
+# start a trailer of any kind (AI-*, Co-authored-by, ...), a comment, or an HTML comment. That keeps a genuinely empty
 # trailer failing, instead of silently swallowing the next line as its value.
 unwrap_trailers() {
   awk '
     function flush() { if (held != "") { print held; held = "" } }
     {
       if (held != "") {
-        if ($0 ~ /^[^[:space:]]/ && $0 !~ /^AI-/ && $0 !~ /^#/ && $0 !~ /^</) {
+        if ($0 ~ /^[^[:space:]]/ && $0 !~ /^AI-/ && $0 !~ /^[A-Za-z][A-Za-z0-9-]*:([[:space:]]|$)/ && $0 !~ /^#/ && $0 !~ /^</) {
           print held " " $0; held = ""; next
         }
         flush()
