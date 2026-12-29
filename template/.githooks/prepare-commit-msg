@@ -11,9 +11,17 @@ SOURCE=${2:-}
 # Merge commits are exempt; the content commits carry the trailers.
 [ "$SOURCE" = "merge" ] && exit 0
 
-# The message without git's comment lines. git does the stripping, so the
+# The message as git will keep it. A message given on the command line (-m, -F)
+# is kept whole, so `git commit -m '#123 fix'` has content. One that passes
+# through the editor loses its comment lines; git does that stripping, so the
 # comment character configured for this repository is the one that counts.
-content() { git stripspace --strip-comments < "$MSG_FILE"; }
+content() {
+  if [ "$SOURCE" = "message" ]; then
+    git stripspace < "$MSG_FILE"
+  else
+    git stripspace --strip-comments < "$MSG_FILE"
+  fi
+}
 
 # Nothing typed yet (`git commit` about to open the editor, or an editor closed
 # without a message). Adding trailers here would make the message non-empty, and
@@ -23,11 +31,21 @@ if [ -z "$(content | tr -d '[:space:]')" ]; then
   exit 0
 fi
 
-# Already attributed (amend, reword, cherry-pick) — leave untouched. Only the
-# last paragraph counts: a message that merely quotes the trailer format in its
-# body is not attributed.
-last_paragraph() { content | awk 'BEGIN { RS = ""; ORS = "" } { block = $0 "\n" } END { printf "%s", block }'; }
-if last_paragraph | grep -qE '^(AI-Model|AI-Assisted):'; then
+# Already attributed (amend, reword, cherry-pick) — leave untouched.
+#
+# The block is found the way the checks find it (trailer-block.sh), so the hook
+# and the audit agree: an amended squash commit, whose attribution is followed
+# by a reviewer tool's notes, keeps the attribution it has. The block must be
+# complete to count. A message that merely quotes one line of the format in its
+# body is not attributed, and gets real trailers after it.
+TRAILER_BLOCK="$(dirname "$0")/../scripts/ai-attribution/trailer-block.sh"
+if [ -f "$TRAILER_BLOCK" ]; then
+  block=$(content | bash "$TRAILER_BLOCK")
+else
+  block=$(content | awk 'BEGIN { RS = ""; ORS = "" } { block = $0 "\n" } END { printf "%s", block }')
+fi
+has() { grep -qE "^$1:[[:space:]]*[^[:space:]]" <<<"$block"; }
+if has AI-Assisted || { has AI-Model && has AI-Session && has AI-Transcript; }; then
   exit 0
 fi
 

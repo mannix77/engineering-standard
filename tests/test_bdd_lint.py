@@ -117,3 +117,28 @@ def test_should_flag_journeys_mixed_with_examples_when_the_tag_sits_on_a_rule(tm
             "      Then the second order is paid with points\n\n  Rule: Points pay for an order\n" + SCENARIO)
     code, rules = lint(feature(tmp_path, text))
     assert (code, "journey-mixed" in rules) == (0, True)
+
+
+def formulate(tmp_path, text):
+    """Turn an example map into a feature file; return (exit code, the feature files written)."""
+    target = tmp_path / "story.map.md"
+    target.write_text(text)
+    result = subprocess.run([sys.executable, str(TOOLS / "example_map.py"), "formulate", str(target),
+                             "-o", str(tmp_path / "features")], capture_output=True, text=True, timeout=30)
+    return result.returncode, sorted(path.name for path in (tmp_path / "features").glob("*.feature"))
+
+
+@pytest.mark.parametrize("heading", ["## Rule:   ", "- Example:   "])
+def test_should_not_write_a_feature_from_a_map_with_a_heading_that_says_nothing(tmp_path, heading):
+    text = ("# Story: Paying with points\n\n## Rule: Points pay for an order\n- Example: The one with enough points\n"
+            "  - Action: the member pays\n  - Outcome: the order is confirmed\n\n" + heading + "\n"
+            "  - Action: the member pays\n  - Outcome: the order is refused\n")
+    code, written = formulate(tmp_path, text)
+    assert (code != 0, written) == (True, [])
+
+
+def test_should_write_a_feature_from_a_complete_map(tmp_path):
+    text = ("# Story: Paying with points\n\n## Rule: Points pay for an order\n- Example: The one with enough points\n"
+            "  - Action: the member pays\n  - Outcome: the order is confirmed\n")
+    code, written = formulate(tmp_path, text)
+    assert (code, len(written)) == (0, 1)

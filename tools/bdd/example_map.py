@@ -238,6 +238,12 @@ def formulate(path: str, outdir: str, force: bool = False) -> int:
     if not emap.rules:
         print(f"example-map: no rules in {path}; nothing to formulate", file=sys.stderr)
         return 2
+    unnamed = [f"line {rule.line}: Rule has no text" for rule in emap.rules if not rule.text]
+    unnamed += [f"line {ex.line}: Example has no title" for rule in emap.rules for ex in rule.examples if not ex.title]
+    if unnamed:
+        # A feature file with a blank Rule or Scenario name would look finished and say nothing.
+        print(f"example-map: {path} cannot be formulated: " + "; ".join(unnamed), file=sys.stderr)
+        return 2
     if emap.questions:
         print(f"NOTE: {len(emap.questions)} open question(s) in the map. "
               "Scenarios touching them are guesses until answered.", file=sys.stderr)
