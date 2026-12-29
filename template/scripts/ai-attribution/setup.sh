@@ -24,9 +24,10 @@ if [ "${1:-}" = "--global-hooks" ]; then
   cp .claude/hooks/session_start.py "$dest"
   chmod +x "$dest"
   python3 - "$dest" <<'PY'
-import json, pathlib, sys
+import json, pathlib, shlex, sys
 
-hook = sys.argv[1]
+# The command is run by a shell, so a home folder with a space in its name must be quoted.
+hook = shlex.quote(sys.argv[1])
 path = pathlib.Path.home() / ".claude" / "settings.json"
 cfg = json.loads(path.read_text()) if path.exists() else {}
 groups = cfg.setdefault("hooks", {}).setdefault("SessionStart", [])

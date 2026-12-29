@@ -6,6 +6,7 @@ environment), so it is persisted here for the prepare-commit-msg git hook,
 which stamps AI-* trailers onto commits made during the session.
 """
 import json
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -18,8 +19,10 @@ sid = data.get("session_id")
 if sid:
     model = data.get("model", "unknown")
     transcript = data.get("transcript_path", "")
+    # The git hook reads this file with the shell's `.`, so each value is quoted for the shell:
+    # a path with an apostrophe must not break the file, and nothing in a value may run.
     (state_dir / f"{sid}.env").write_text(
-        f"AI_MODEL='{model}'\nTRANSCRIPT_PATH='{transcript}'\n"
+        f"AI_MODEL={shlex.quote(str(model))}\nTRANSCRIPT_PATH={shlex.quote(str(transcript))}\n"
     )
 
 # Prune state files older than 30 days.

@@ -78,6 +78,7 @@ To point trailers at a shared archive instead of a local path:
 # every overwrite versioned, and trailers become clickable links.
 git config ai.transcriptBackend github
 git config ai.transcriptGithubRepo mannix77/ai-transcripts
+git config ai.transcriptGithubBranch main   # optional; the branch read and written (default main)
 git config ai.transcriptBaseUrl https://github.com/mannix77/ai-transcripts/blob/main
 
 # or cloud object storage:

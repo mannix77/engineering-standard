@@ -4,7 +4,8 @@
 #
 # Backend is selected via `git config ai.transcriptBackend`:
 #   file (default) — copy to ai.transcriptArchiveDir (~/claude-transcript-archive)
-#   github         — commit to the private repo in ai.transcriptGithubRepo via
+#   github         — commit to the private repo in ai.transcriptGithubRepo, on
+#                    the branch in ai.transcriptGithubBranch (default main), via
 #                    the contents API (needs `gh` auth; files must be <100MB)
 #   s3             — aws s3 cp to ai.transcriptS3Uri
 #   azure          — az storage blob upload to ai.transcriptAzureAccount/Container
@@ -31,7 +32,9 @@ scan_secrets() {
   while IFS='|' read -r name pattern; do
     [ -z "$name" ] && continue
     # -e: the private-key pattern starts with "-" and is otherwise parsed as a flag.
-    hits=$(grep -cE -e "$pattern" "$src" || true)
+    # grep exits 1 for "no match" and 2 or more when it could not read the file.
+    # Only the first is a clean result; the second must not be reported as one.
+    hits=$(grep -cE -e "$pattern" "$src") || { [ $? -eq 1 ] || return 2; }
     if [ "${hits:-0}" -gt 0 ]; then
       echo "  $name — $hits line(s)" >&2
       found=1
@@ -52,12 +55,13 @@ PATTERNS
 
 # --scan <file>: check a transcript without uploading it. Exits 0 when clean.
 if [ "${1:-}" = "--scan" ]; then
-  if scan_secrets "$2"; then
-    echo "no secrets detected in $2"
-    exit 0
-  fi
-  echo "secrets detected in $2" >&2
-  exit 1
+  status=0
+  scan_secrets "$2" 2>/dev/null || status=$?
+  case "$status" in
+    0) echo "no secrets detected in $2"; exit 0 ;;
+    1) scan_secrets "$2" || true; echo "secrets detected in $2" >&2; exit 1 ;;
+    *) echo "could not scan $2 — it was not checked" >&2; exit 2 ;;
+  esac
 fi
 
 SID=$1
@@ -66,7 +70,12 @@ SRC=$2
 
 if [ "${AI_TRANSCRIPT_ALLOW_SECRETS:-}" = "1" ]; then
   echo "AI_TRANSCRIPT_ALLOW_SECRETS=1 — skipping secret scan for $SID" >&2
-elif ! scan_secrets "$SRC"; then
+elif scan_secrets "$SRC"; then
+  :
+elif [ $? -ne 1 ]; then
+  echo "could not scan transcript $SID ($SRC) — not archived" >&2
+  exit 2
+else
   cat >&2 <<EOF
 
 Refusing to archive transcript $SID — it appears to contain a live credential.
@@ -100,22 +109,27 @@ case "$BACKEND" in
     ;;
   github)
     REPO=$(git config --get ai.transcriptGithubRepo)   # e.g. mannix77/ai-transcripts
+    # One branch for both steps: the sha looked up must be that of the file the
+    # PUT replaces, or the update is refused (or lands somewhere else).
+    BRANCH=$(git config --get ai.transcriptGithubBranch || echo main)
     # Blob sha of the existing file, needed by the contents API to overwrite.
     # (Trees API instead of GET /contents — the latter errors on files >1MB.)
-    SHA=$(gh api "repos/$REPO/git/trees/main" \
+    SHA=$(gh api "repos/$REPO/git/trees/$BRANCH" \
       --jq ".tree[] | select(.path==\"$SID.jsonl\") | .sha" 2>/dev/null || true)
-    TMP=$(mktemp)
-    python3 - "$SRC" "$SID" "$SHA" >"$TMP" <<'PY'
+    # The payload is a copy of the transcript. It is removed however this
+    # script ends, so a failed upload does not leave that copy lying around.
+    TMP=$(mktemp "${TMPDIR:-/tmp}/ai-transcript.XXXXXX")
+    trap 'rm -f "$TMP"' EXIT
+    python3 - "$SRC" "$SID" "$SHA" "$BRANCH" >"$TMP" <<'PY'
 import base64, json, sys
-src, sid, sha = sys.argv[1], sys.argv[2], sys.argv[3]
-payload = {"message": f"archive transcript {sid}",
+src, sid, sha, branch = sys.argv[1:5]
+payload = {"message": f"archive transcript {sid}", "branch": branch,
            "content": base64.b64encode(open(src, "rb").read()).decode()}
 if sha:
     payload["sha"] = sha
 print(json.dumps(payload))
 PY
     gh api -X PUT "repos/$REPO/contents/$SID.jsonl" --input "$TMP" >/dev/null
-    rm -f "$TMP"
     ;;
   s3)
     URI=$(git config --get ai.transcriptS3Uri)
