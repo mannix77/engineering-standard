@@ -156,3 +156,9 @@ def test_should_not_read_a_default_value_with_the_functions_own_imports(tmp_path
     source = ("import datetime as clock\n\ndef test_capture(at=clock.time(12, 0)):\n    import time as clock\n"
               "    assert at\n")
     assert findings(tmp_path, source) == (0, [])
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="type parameters arrived in Python 3.12")
+def test_should_flag_a_sleep_in_the_bound_of_a_type_parameter(tmp_path):
+    source = "import time\n\ndef helper[T: time.sleep(1)]():\n    pass\n\ndef test_x():\n    assert helper\n"
+    assert findings(tmp_path, source) == (1, [(3, "sleep")])

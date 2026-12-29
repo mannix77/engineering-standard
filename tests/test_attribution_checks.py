@@ -158,3 +158,18 @@ def test_should_keep_a_message_line_that_starts_with_a_hash_when_comments_use_an
 def test_should_keep_a_compact_no_assistance_line_apart_from_an_empty_field(repo):
     block = trailer_block(repo, "Subject\n\nAI-Transcript:\nAI-Assisted:none\n")
     assert block.splitlines() == ["AI-Transcript:", "AI-Assisted:none"]
+
+
+def test_should_attribute_a_message_given_on_the_command_line_that_starts_with_a_hash(repo):
+    message = stamped(repo, "#123 fix startup\n", source=("message",))
+    assert attribution_in(message) == REAL.splitlines()
+
+
+def test_should_keep_the_attribution_of_an_amended_commit_whose_message_ends_with_notes(repo):
+    amended = "Subject\n\n" + REAL + "\nRelease notes added by a reviewer tool.\n"
+    assert stamped(repo, amended, source=("commit", "HEAD")) == amended
+
+
+def test_should_keep_a_statement_of_no_assistance_that_notes_follow(repo):
+    amended = "Subject\n\nAI-Assisted: none\n\nRelease notes added by a reviewer tool.\n"
+    assert stamped(repo, amended, source=("commit", "HEAD")) == amended

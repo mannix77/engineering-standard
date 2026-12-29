@@ -122,7 +122,8 @@ def own_nodes(scope: ast.AST):
         if isinstance(node, ast.Lambda):
             pending.extend(list(ast.iter_child_nodes(node.args))[::-1])
         elif isinstance(node, FUNCTIONS):
-            outside = [*node.decorator_list, node.args] + ([node.returns] if node.returns else [])
+            outside = [*node.decorator_list, *getattr(node, "type_params", []), node.args]
+            outside += [node.returns] if node.returns else []
             pending.extend(outside[::-1])
         else:
             pending.extend(list(ast.iter_child_nodes(node))[::-1])

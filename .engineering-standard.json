@@ -1,12 +1,12 @@
 {
-  "version": "1.1.6",
+  "version": "1.1.7",
   "files": {
     ".claude/hooks/post_bash_upload.py": "19af56dc998431dc1e4b077c79c834808e1ab4e243b370acc6365ca28bc3f2d7",
     ".claude/hooks/session_end.py": "899174596e25a63bf9e1b57073a4a25d324828e129960443e5bfd9e02f821f03",
     ".claude/hooks/session_start.py": "b090b795f38811a68643f6af406b247d3f2ffc7b74d69883e175ce57f1d6dcb2",
     ".githooks/commit-msg": "db132e77be7790600c50ef766b763679dbe1a55d7acb421b090726262ddaa109",
     ".githooks/pre-commit": "a92d029f48d800fb85e3e9f7ee774ec40bffa82731da529cbf97d2aea64314df",
-    ".githooks/prepare-commit-msg": "902cb73daffa3a467e51f83725075287f045329de316852603a2613f9ec6c890",
+    ".githooks/prepare-commit-msg": "2bfaaf63ad03fac7f099283b263e0cf328ecf85bc622fa8e10dd317de2a765cb",
     ".github/PULL_REQUEST_TEMPLATE.md": "24f890fa16dce754987edcf3c029e94cb2dea5e41a6222ec3c054e9e3f713f38",
     ".github/workflows/ai-attribution-audit.yml": "add95bdaccae219a1b78208a3717c2c852100f1cd87e07fe3cbe0955490f5663",
     ".github/workflows/ai-attribution.yml": "004ce29015f5760fc96c2cd549daafe4cee461ee5146558f7253ff9f795a06ec",
@@ -19,9 +19,9 @@
     "scripts/ai-attribution/upload-transcript.sh": "4b86b533ad59b75d70b4d7960be36a761810e211cda3e9eca00c5e36a305b83d",
     "tools/bdd/bdd_lint.py": "91aac220f456de48054081d88cd0d160faba949eae043ae8edde05c84f051d0b",
     "tools/bdd/check_specs.py": "c6db883d906ef1f332ae300f57f2646caeac9f7f9e3aa41036fc01cf40e9a154",
-    "tools/bdd/example_map.py": "10d4eca54afcf05c0b8687006556c0f59cb60040cc3439eb32010f6ac8db7eac",
+    "tools/bdd/example_map.py": "b4cee1d615f7a97df41f08593e4176ca88b3d4110dcc2eb25622e9afb992f183",
     "tools/bdd/tdd_lint.py": "7aaa2531eb810b763198589fb50f1e5f19a9ee0ce10d4c4f5b49d5e083e87b6f",
-    "tools/test_rules.py": "4bb74be1ae3fe1b25a25a9ed50fc0abc82896e513110b8c7c939f8e6b177adf9",
+    "tools/test_rules.py": "50632b64213c6110e1db8a9ddd0127e600c3994f80fe28b11aada6aa9610c752",
     "tools/version_check.py": "260f56776a3dbe589e039be74bf05278da9804c41200e42a5e0bf88f7bb3729f",
     "docs/ENGINEERING_STANDARD.md": "d1221073771cb97b6f2bb36fa4c2161c463f17707b764129794caa37d1da3447"
   }
