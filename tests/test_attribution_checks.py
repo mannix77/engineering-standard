@@ -50,7 +50,10 @@ def stamped(repo, message, hook="prepare-commit-msg", source=()):
     target = path / "MESSAGE"
     target.write_text(message)
     session = {**env, "CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "session-1"}
-    run(["bash", str(HOOKS / hook), str(target), *source], path, session)
+    result = run(["bash", str(HOOKS / hook), str(target), *source], path, session)
+    # A hook that fails makes git refuse the commit; an unchanged message would hide that.
+    if result.returncode:
+        raise AssertionError(f"{hook} exited {result.returncode}: {result.stderr}")
     return target.read_text()
 
 
