@@ -144,3 +144,15 @@ def test_should_not_let_a_helpers_own_import_hide_a_clock_read_in_a_test(tmp_pat
 def test_should_use_the_later_of_two_imports_under_one_name(tmp_path):
     source = "import datetime as clock\nimport time as clock\n\ndef test_clock():\n    stamp = clock.time()\n"
     assert findings(tmp_path, source) == (1, [(5, "wall-clock")])
+
+
+def test_should_check_a_default_value_with_the_names_outside_the_function(tmp_path):
+    source = ("import time as clock\n\ndef test_capture(now=clock.time()):\n    import datetime as clock\n"
+              "    assert now\n")
+    assert findings(tmp_path, source) == (1, [(3, "wall-clock")])
+
+
+def test_should_not_read_a_default_value_with_the_functions_own_imports(tmp_path):
+    source = ("import datetime as clock\n\ndef test_capture(at=clock.time(12, 0)):\n    import time as clock\n"
+              "    assert at\n")
+    assert findings(tmp_path, source) == (0, [])
