@@ -79,8 +79,7 @@ def test_should_report_a_transcript_holding_a_token(workspace):
 
 
 def test_should_not_report_a_file_as_clean_that_it_could_not_read(workspace):
-    code, called_clean = scan(workspace, workspace[0] / "no-such-transcript.jsonl")
-    assert (code not in (0, 1), called_clean) == (True, False)
+    assert scan(workspace, workspace[0] / "no-such-transcript.jsonl") == (2, False)
 
 
 def test_should_leave_no_copy_of_the_transcript_behind_when_the_upload_fails(workspace):
